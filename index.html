@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>かぶとわり！ローラー戦士</title>
+<meta name="claude:search" content="「かぶとわり！ローラー戦士」は、ローラースケートの戦士を操作して、巨大なザリガニ、キャタピラロボ、氷のドラゴンと戦う3Dアクションゲームの試作。左のスティックで移動、ジャンプとアタックのボタンで戦い、ソード・バズーカ・かぶとわりで弱点をねらう。ボス戦アクション、iPad向けのタッチ操作ゲーム。">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/biz-udpgothic@5.0.12/700.css">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+    font-family: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic', sans-serif; font-weight: 700; color: #fff; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hide { display: none !important; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  /* 体力ゲージ */
+  .bar { background: rgba(0,0,0,.55); border: 3px solid rgba(255,255,255,.85); border-radius: 10px; overflow: hidden; position: relative; }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transition: width .15s; }
+  .bar > b { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: rgba(255,255,255,.65); transition: width .6s .25s; }
+  #bossBox { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(62vw, 640px); text-align: center; }
+  #bossName { font-size: clamp(15px, 2.2vw, 22px); text-shadow: 0 2px 4px #000; margin-bottom: 4px; }
+  #bossBar { height: 22px; }
+  #bossBar > i { background: linear-gradient(#ff8a5c, #e0332a); z-index: 1; }
+  #bossBar.rage > i { background: linear-gradient(#ff4fa0, #b0102a); }
+  #me { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(64px, calc(env(safe-area-inset-top) + 54px)); width: min(30vw, 280px); }
+  #me .lbl { font-size: 14px; text-shadow: 0 2px 3px #000; margin: 2px 0; }
+  #hpBar { height: 20px; }
+  #hpBar > i { background: linear-gradient(#7dff8a, #17b34a); z-index: 1; }
+  #hpBar.low > i { background: linear-gradient(#ffd35c, #ff6a2a); }
+  #bstBar { height: 12px; border-width: 2px; margin-top: 4px; }
+  #bstBar > i { background: linear-gradient(#8ff4ff, #1aa3e0); transition: none; }
+  #score { position: absolute; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); text-align: right; font-size: clamp(16px, 2.4vw, 24px); text-shadow: 0 2px 4px #000; }
+  #score small { display: block; font-size: 14px; opacity: .9; }
+  #tut { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 76px; background: rgba(0,0,0,.55); border-radius: 12px; padding: 8px 12px; font-size: clamp(13px, 1.8vw, 17px); line-height: 1.7; }
+  #tut .ok { color: #7dff8a; }
+  #tut .now { color: #ffe14a; }
+  #banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: clamp(30px, 6vw, 64px); text-shadow: 0 4px 0 #000, 0 0 18px rgba(0,0,0,.7); opacity: 0; transition: opacity .2s, transform .2s; transform: scale(.9); }
+  #banner.on { opacity: 1; transform: scale(1); }
+  #banner.danger { color: #ff4a4a; animation: blink .25s infinite alternate; }
+  #banner small { display: block; font-size: .45em; margin-top: 6px; color: #fff; }
+  @keyframes blink { from { opacity: 1; } to { opacity: .55; } }
+  #pops { position: absolute; inset: 0; overflow: hidden; }
+  .pop { position: absolute; transform: translate(-50%, -50%); font-size: 26px; text-shadow: 0 3px 0 #000; white-space: nowrap; }
+  .pop.weak { color: #ffe14a; font-size: 36px; }
+  .pop.weak span { display: block; font-size: 20px; text-align: center; }
+  .pop.hurt { color: #ff6060; }
+  #dmgFlash { position: absolute; inset: 0; background: radial-gradient(transparent 50%, rgba(255,0,0,.55)); opacity: 0; transition: opacity .3s; }
+  /* 操作 */
+  #ctrl { position: fixed; inset: 0; pointer-events: none; }
+  #stickZone { position: absolute; left: 0; bottom: 0; width: 48%; height: 70%; pointer-events: auto; }
+  #stickBase { position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; background: rgba(255,255,255,.14); border: 4px solid rgba(255,255,255,.55); pointer-events: none; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; background: rgba(255,255,255,.8); box-shadow: 0 3px 8px rgba(0,0,0,.4); }
+  #stickBase.dash { border-color: #ffb03a; box-shadow: 0 0 18px #ff8a1a; }
+  .btn { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column; pointer-events: auto; border: 4px solid rgba(255,255,255,.85); box-shadow: 0 4px 10px rgba(0,0,0,.45); color: #fff; text-shadow: 0 2px 2px rgba(0,0,0,.5); }
+  .btn .ic { font-size: 30px; line-height: 1; }
+  .btn .tx { font-size: 15px; margin-top: 3px; }
+  .btn.down { transform: scale(.92); filter: brightness(1.3); }
+  #btnAtk { width: 128px; height: 128px; right: max(28px, env(safe-area-inset-right)); bottom: max(30px, env(safe-area-inset-bottom)); background: rgba(230, 70, 50, .78); }
+  #btnAtk.baz { background: rgba(240, 140, 30, .8); }
+  #btnJump { width: 100px; height: 100px; right: max(170px, calc(env(safe-area-inset-right) + 150px)); bottom: max(46px, env(safe-area-inset-bottom)); background: rgba(40, 130, 230, .78); }
+  #btnPause { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: 48px; height: 48px; border-radius: 12px; background: rgba(0,0,0,.45); border: 3px solid rgba(255,255,255,.8); font-size: 22px; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+  @media (max-height: 500px) {
+    #btnAtk { width: 104px; height: 104px; }
+    #btnJump { width: 84px; height: 84px; right: max(140px, calc(env(safe-area-inset-right) + 124px)); }
+    #stickBase { width: 124px; height: 124px; margin: -62px 0 0 -62px; }
+    .btn .ic { font-size: 24px; } .btn .tx { font-size: 13px; }
+    #me { top: 66px; } #tut { font-size: 12px; line-height: 1.5; }
+  }
+  @media (max-height: 500px) {
+    h1 { font-size: 24px; } h2 { font-size: 20px; margin-bottom: 6px; }
+    .panel { padding: 10px 16px; border-radius: 14px; }
+    .ui { min-height: 46px; font-size: 16px; padding: 6px 12px; }
+    .ui.big { min-height: 50px; font-size: 20px; }
+    .row { margin: 5px 0; } .sub { margin-bottom: 4px; }
+    .howto { font-size: 12px; } .res { font-size: 15px; line-height: 1.5; }
+    .rank { font-size: 46px; } #contNum { font-size: 60px; }
+  }
+  /* 画面 */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 14, 24, .72); z-index: 10; padding: 16px; }
+  .panel { background: linear-gradient(#1f3247, #142233); border: 3px solid #6ad0ff; border-radius: 20px; padding: 20px 26px; text-align: center; max-width: 760px; width: 100%; max-height: 100%; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  h1 { margin: 0 0 4px; font-size: clamp(26px, 5vw, 48px); color: #ffd35c; text-shadow: 0 4px 0 #8a3b10; }
+  h2 { margin: 4px 0 12px; font-size: clamp(22px, 4vw, 36px); }
+  .sub { font-size: 15px; opacity: .85; margin-bottom: 12px; }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
+  .ui { min-height: 56px; min-width: 120px; padding: 10px 18px; border-radius: 14px; border: 3px solid #fff; background: #2b78d8; color: #fff; font: inherit; font-size: 20px; cursor: pointer; }
+  .ui.big { background: #e8543a; font-size: 26px; min-width: 220px; min-height: 66px; }
+  .ui.sel { background: #ffb02a; color: #2a1600; }
+  .ui.gray { background: #556677; }
+  .ui:active { transform: scale(.95); }
+  .stagebtn { display: flex; flex-direction: column; align-items: center; min-width: 140px; }
+  .stagebtn small { font-size: 13px; opacity: .9; }
+  .howto { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; text-align: left; font-size: 15px; margin: 12px auto 0; max-width: 560px; background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px 14px; }
+  .howto b { color: #ffd35c; white-space: nowrap; }
+  .res { font-size: 22px; line-height: 1.8; }
+  .rank { font-size: 72px; color: #ffd35c; text-shadow: 0 5px 0 #8a3b10; line-height: 1.1; }
+  #contNum { font-size: 96px; color: #ffd35c; line-height: 1; margin: 6px 0; }
+  #rotate { z-index: 30; background: #0d1620; }
+  #rotate .ic { font-size: 72px; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; z-index: 40; background: #0d1620; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hide">
+  <div id="bossBox"><div id="bossName"></div><div id="bossBar" class="bar"><b></b><i></i></div></div>
+  <div id="me">
+    <div class="lbl">たいりょく</div><div id="hpBar" class="bar"><b></b><i></i></div>
+    <div id="bstBar" class="bar"><i></i></div>
+  </div>
+  <div id="score">0<small id="timer">0:00</small></div>
+  <div id="tut" class="hide"></div>
+  <div id="pops"></div>
+  <div id="banner"></div>
+  <div id="dmgFlash"></div>
+</div>
+
+<div id="ctrl" class="hide">
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+  <div id="btnJump" class="btn"><div class="ic">⤴</div><div class="tx">ジャンプ</div></div>
+  <div id="btnAtk" class="btn"><div class="ic" id="atkIc">⚔</div><div class="tx" id="atkTx">ソード</div></div>
+  <div id="btnPause">❚❚</div>
+</div>
+
+<div id="title" class="screen">
+  <div class="panel">
+    <h1>かぶとわり！<br>ローラー戦士</h1>
+    <div class="sub">きょだいボスバトル（しさくばん）</div>
+    <div class="row"><button class="ui big" id="bStart">スタート</button></div>
+    <div class="row">
+      <button class="ui stagebtn" data-stage="0">れんしゅう<small>そうさを おぼえる</small></button>
+      <button class="ui stagebtn" data-stage="1">1. ザリガニ<small>ぬま</small></button>
+      <button class="ui stagebtn" data-stage="2">2. キャタピラロボ<small>こうじょう</small></button>
+      <button class="ui stagebtn" data-stage="3">3. こおりのドラゴン<small>こおりの たにま</small></button>
+    </div>
+    <div class="row">
+      <button class="ui" id="dEasy">やさしい</button>
+      <button class="ui sel" id="dNormal">ふつう</button>
+      <button class="ui gray" id="bSound">おと：あり</button>
+    </div>
+    <div class="howto">
+      <b>ひだり</b><span>スティックで うごく（ながく たおすと ダッシュ）</span>
+      <b>ジャンプ</b><span>おす：ジャンプ ／ ながおし：とぶ</span>
+      <b>アタック</b><span>ちかい：ソード ／ とおい：バズーカ</span>
+      <b>かぶとわり</b><span>くうちゅうで スティック した＋アタック ながおし</span>
+      <b>じゃくてん</b><span>きいろく ひかる ところを ねらうと たかい ポイント</span>
+      <b>パソコン</b><span>WASD・やじるし：うごく ／ スペース：ジャンプ ／ J：アタック</span>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="screen hide"><div class="panel" id="resultIn"></div></div>
+
+<div id="cont" class="screen hide">
+  <div class="panel">
+    <h2>やられた…</h2>
+    <div>つづける？</div>
+    <div id="contNum">10</div>
+    <div class="row"><button class="ui big" id="bCont">つづける</button></div>
+    <div class="row"><button class="ui gray" id="bGiveUp">あきらめる</button></div>
+  </div>
+</div>
+
+<div id="pause" class="screen hide">
+  <div class="panel">
+    <h2>ポーズ</h2>
+    <div class="row"><button class="ui big" id="bResume">つづける</button></div>
+    <div class="row"><button class="ui" id="bRetry">さいしょから</button><button class="ui gray" id="bToTitle">タイトルへ</button></div>
+  </div>
+</div>
+
+<div id="rotate" class="screen hide"><div style="text-align:center"><div class="ic">📱↻</div><div style="font-size:24px;margin-top:10px">よこむきに してね</div></div></div>
+<div id="loading">よみこみちゅう…</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="models/fly-models.js?v=1"></script>
+<script src="models/skater-hero.js?v=1"></script>
+<script src="models/tank-bot.js?v=1"></script>
+<script src="models/ice-dragon.js?v=1"></script>
+<script src="game.js?v=1"></script>
+</body>
+</html>
