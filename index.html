@@ -104,11 +104,13 @@
   #contNum { font-size: 96px; color: #ffd35c; line-height: 1; margin: 6px 0; }
   #rotate { z-index: 30; background: #0d1620; }
   #rotate .ic { font-size: 72px; }
+  #loadMsg { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 35; background: rgba(13,22,32,.85); color: #fff; font-size: 24px; padding: 16px 28px; border-radius: 14px; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; z-index: 40; background: #0d1620; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="loadMsg" class="hide">よみこみちゅう…</div>
 
 <div id="hud" class="hide">
   <div id="bossBox"><div id="bossName"></div><div id="bossBar" class="bar"><b></b><i></i></div></div>
@@ -181,10 +183,8 @@
 <div id="loading">よみこみちゅう…</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="models/fly-models.js?v=1"></script>
-<script src="models/skater-hero.js?v=1"></script>
-<script src="models/tank-bot.js?v=2"></script>
-<script src="models/ice-dragon.js?v=1"></script>
-<script src="game.js?v=6"></script>
+<script>window.DK_VER = 7;</script>
+<script src="models/skater-hero.js?v=7"></script>
+<script src="core.js?v=7"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* ローラー戦士 きょだいボスバトル（試作）  Three.js r128 */
+/* デカい敵をたおせ！ 共通部分（ステージは stages/*.js）  Three.js r128 */
 (() => {
   'use strict';
   const T = THREE;
@@ -568,12 +568,8 @@
 
   // ================= ステージの地面と景色 =================
   let arena = null;
-  const THEMES = {
-    practice: { top: 0x5fa8e0, hor: 0xcfe6f5, fog: [60, 170], hemi: [0xffffff, 0x4a5868, 0.95], sun: [0xffffff, 0.85] },
-    swamp: { top: 0x4e6858, hor: 0x9aa98c, fog: [18, 95], hemi: [0xd8e8c8, 0x3a4028, 0.85], sun: [0xfff0c8, 0.7] },
-    factory: { top: 0x4f5963, hor: 0xa3acb4, fog: [45, 140], hemi: [0xe8eef4, 0x40464e, 0.9], sun: [0xfff4e0, 0.8] },
-    ice: { top: 0x587a9c, hor: 0xbccbd8, fog: [22, 105], hemi: [0xd8e8ff, 0x6a7a8c, 0.8], sun: [0xe8f0ff, 0.75] },
-  };
+  // ステージの せってい（stages/*.js が DK.defineStage で 入れる）
+  const THEMES = {};
   function M(color, o) { return new T.MeshStandardMaterial(Object.assign({ color, flatShading: true, roughness: 0.8 }, o || {})); }
   // 空（上と地平線の グラデーション）
   const skyMat = new T.ShaderMaterial({
@@ -585,23 +581,30 @@
   const sky = new T.Mesh(new T.SphereGeometry(400, 24, 12), skyMat);
   sky.renderOrder = -10;
   scene.add(sky);
+  // つかわなくなった 3Dの データを すてる（iPadの メモリが いっぱいに ならないように）
+  function disposeTree(root) {
+    root.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      ms.forEach((m) => m.dispose());   // テクスチャは つかいまわすので のこす
+    });
+  }
   function buildArena(theme) {
     if (arena) {
       scene.remove(arena);
-      arena.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      disposeTree(arena);
     }
     arena = new T.Group();
     arena.userData.anim = [];
-    const th = THEMES[theme];
+    const SD = THEMES[theme], th = SD.sky;
     skyMat.uniforms.top.value.set(th.top);
     skyMat.uniforms.hor.value.set(th.hor);
     scene.background = new T.Color(th.hor);
     scene.fog = new T.Fog(th.hor, th.fog[0], th.fog[1]);
     hemi.color.set(th.hemi[0]); hemi.groundColor.set(th.hemi[1]); hemi.intensity = th.hemi[2];
     sun.color.set(th.sun[0]); sun.intensity = th.sun[1];
-    const gTint = { practice: 0xffffff, swamp: 0xffffff, factory: 0xffffff, ice: 0xd8e2ec }[theme];
-    const gRep = theme === 'factory' ? 20 : 40;
-    const ground = new T.Mesh(new T.CircleGeometry(160, 48), new T.MeshStandardMaterial({ color: gTint, map: getTex(theme, gRep), roughness: theme === 'ice' ? 0.55 : 0.95, metalness: theme === 'factory' ? 0.25 : 0 }));
+    const gd = SD.ground || {};
+    const ground = new T.Mesh(new T.CircleGeometry(160, 48), new T.MeshStandardMaterial({ color: gd.tint != null ? gd.tint : 0xffffff, map: getTex(theme, gd.rep || 40), roughness: gd.rough || 0.95, metalness: gd.metal || 0 }));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     arena.add(ground);
@@ -627,151 +630,8 @@
         });
       }
     }
-    if (theme === 'practice') {
-      ringProps(26, (x, z) => { const h = rnd(3, 7); add(new T.Mesh(new T.ConeGeometry(rnd(1.5, 2.5), h, 6), M(0x3f8a4a)), x, h / 2, z); });
-    } else if (theme === 'swamp') {
-      // にごった 水たまり（大きめ）＋うきくさ
-      const wMat = new T.MeshStandardMaterial({ color: 0xffffff, map: getTex('water', 6), roughness: 0.12, metalness: 0.35 });
-      for (let i = 0; i < 14; i++) {
-        const r = rnd(5, 12);
-        const geo = new T.CircleGeometry(r, 14);
-        const pos = geo.attributes.position;
-        for (let k = 1; k < pos.count; k++) { const f = rnd(0.75, 1.15); pos.setX(k, pos.getX(k) * f); pos.setY(k, pos.getY(k) * f); }
-        const w = new T.Mesh(geo, wMat);
-        w.rotation.x = -Math.PI / 2;
-        w.receiveShadow = true;
-        const [x, z] = i < 4 ? inside(30, 42) : inside(10, 40);
-        w.position.set(x, 0.04 + i * 0.003, z);
-        arena.add(w);
-        // はす の 葉
-        for (let k = 0; k < 5; k++) {
-          const lp = new T.Mesh(new T.CircleGeometry(rnd(0.5, 1.0), 10, 0.4, 5.6), M(0x4f7a2c, { side: T.DoubleSide }));
-          lp.rotation.set(-Math.PI / 2, 0, rnd(0, 6.28));
-          const a = rnd(0, 6.28), rr = rnd(0, r * 0.7);
-          lp.position.set(x + Math.cos(a) * rr, 0.1 + i * 0.003, z + Math.sin(a) * rr);
-          arena.add(lp);
-        }
-        // ぶくぶく あわ
-        arena.userData.anim.push(() => { if (Math.random() < 0.012) burst(new V3(x + rnd(-r, r) * 0.5, 0.15, z + rnd(-r, r) * 0.5), 0xa8c090, 3, 1.2, 0.16, 0.9, -1.5); });
-      }
-      // かれた木（まわり）
-      ringProps(16, (x, z) => {
-        const g = new T.Group();
-        const h = rnd(8, 14);
-        const bark = M(0x6a5a48, { map: getTex('bark', [1, 2]) });
-        const trunk = new T.Mesh(new T.CylinderGeometry(0.35, 0.9, h, 7), bark); trunk.position.y = h / 2; g.add(trunk);
-        for (let k = 0; k < 3; k++) {
-          const br = new T.Mesh(new T.CylinderGeometry(0.12, 0.3, h * 0.45, 5), bark);
-          br.position.set(0, h * rnd(0.55, 0.85), 0);
-          br.rotation.set(rnd(-0.9, 0.9), rnd(0, 6), rnd(0.6, 1.1) * (k % 2 ? 1 : -1));
-          br.translateY(h * 0.2);
-          g.add(br);
-        }
-        for (let k = 0; k < 4; k++) { const moss = new T.Mesh(new T.ConeGeometry(0.25, rnd(1.5, 3), 4), M(0x5f7040)); moss.rotation.x = Math.PI; moss.position.set(rnd(-1.5, 1.5), h * rnd(0.6, 0.8), rnd(-1.5, 1.5)); g.add(moss); }
-        g.rotation.z = rnd(-0.15, 0.15);
-        add(g, x, 0, z);
-      }, 2, 16);
-      ringProps(24, (x, z, i) => {
-        if (i % 2) { const h = rnd(1.5, 3.5); add(new T.Mesh(new T.DodecahedronGeometry(h, 0), M(0x5d5848, { map: getTex('rock', 2) })), x, h * 0.3, z); }
-      }, 1, 8);
-      // ガマ（茶色の ほ）
-      for (let i = 0; i < 26; i++) {
-        const [cx, cz] = inside(8, 42);
-        for (let k = 0; k < 6; k++) {
-          const h = rnd(1.4, 2.6), x = cx + rnd(-1.2, 1.2), z = cz + rnd(-1.2, 1.2);
-          const st = new T.Mesh(new T.CylinderGeometry(0.03, 0.05, h, 3), M(0x6f7f3a)); st.position.set(x, h / 2, z); arena.add(st);
-          const hd = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.45, 5), M(0x5a3a22)); hd.position.set(x, h + 0.1, z); arena.add(hd);
-        }
-      }
-      mists(26, 0xc8d4b8, 0.35, 22, 0.5, 3.5, 1.2);
-    } else if (theme === 'factory') {
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        const s2 = new T.Mesh(new T.BoxGeometry(2.2, 0.06, 0.8), M(i % 2 ? 0x222222 : 0xd8ae22));
-        s2.rotation.y = -a; s2.position.set(Math.cos(a) * (ARENA_R + 2.5), 0.05, Math.sin(a) * (ARENA_R + 2.5)); arena.add(s2);
-      }
-      // おちついた色の コンテナ
-      const cols = [0x5d6f7c, 0x7f5240, 0x66704f, 0x8c7b5c, 0x6b6f73];
-      ringProps(22, (x, z, i) => {
-        const c = new T.Mesh(new T.BoxGeometry(6, 5, 12), M(cols[i % cols.length], { map: getTex('corrugated', [3, 1]), roughness: 0.7 }));
-        c.rotation.y = Math.atan2(x, z); add(c, x, 2.5, z);
-        if (i % 3 === 1) { const c2 = new T.Mesh(c.geometry.clone(), M(cols[(i + 2) % cols.length], { map: getTex('corrugated', [3, 1]), roughness: 0.7 })); c2.rotation.y = c.rotation.y + 0.08; add(c2, x, 7.5, z); }
-      });
-      // 木の箱と ドラム缶
-      ringProps(18, (x, z, i) => {
-        const k = 0.92;
-        if (i % 2) { for (let j = 0; j < 3; j++) { const b = new T.Mesh(new T.BoxGeometry(1.8, 1.8, 1.8), M(0x9a7a50, { map: getTex('wood', 1) })); b.rotation.y = rnd(0, 1); add(b, x * k + rnd(-1.5, 1.5), 0.9 + (j === 2 ? 1.8 : 0), z * k + rnd(-1.5, 1.5)); } }
-        else { for (let j = 0; j < 3; j++) { const d = new T.Mesh(new T.CylinderGeometry(0.6, 0.6, 1.6, 12), M(j % 2 ? 0x8a3a28 : 0x3f5868, { roughness: 0.5, metalness: 0.4 })); add(d, x * k + rnd(-1.4, 1.4), 0.8, z * k + rnd(-1.4, 1.4)); } }
-      }, 0, 2);
-      // 柱と 天井クレーン（シルエット）
-      const steel = M(0x4c535b, { metalness: 0.5, roughness: 0.5 });
-      for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + 0.2; add(new T.Mesh(new T.BoxGeometry(1.6, 34, 1.6), steel), Math.cos(a) * 62, 17, Math.sin(a) * 62); }
-      [-20, 20].forEach((z) => { const beam = new T.Mesh(new T.BoxGeometry(130, 1.6, 1.2), steel); beam.position.set(0, 32, z); arena.add(beam); });
-      const crane = new T.Mesh(new T.BoxGeometry(2.2, 1.4, 44), M(0xb08a20, { metalness: 0.3 })); crane.position.set(10, 30.8, 0); crane.userData.noMerge = true; arena.add(crane);
-      arena.userData.anim.push((dt) => { crane.position.x = Math.sin(G.clock * 0.08) * 40; });
-      // ゆかの 黄色い線
-      [[-30, 0, 0.6, 50], [30, 0, 0.6, 50], [0, -30, 50, 0.6], [0, 30, 50, 0.6]].forEach(([x, z, w, d]) => { const l = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: 0xc8a020, transparent: true, opacity: 0.55 })); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.03, z); arena.add(l); });
-      mists(10, 0xb8bec4, 0.18, 30, 2, 8, 0.6);
-    } else if (theme === 'ice') {
-      // 雪をかぶった 黒い岩
-      ringProps(28, (x, z, i) => {
-        const g = new T.Group();
-        const h = rnd(5, 14);
-        const rock = new T.Mesh(new T.DodecahedronGeometry(h * 0.6, 0), M(0x4f5a66, { map: getTex('rock', 2) }));
-        rock.scale.y = rnd(1.1, 1.8); rock.position.y = h * 0.4; g.add(rock);
-        const cap = new T.Mesh(new T.DodecahedronGeometry(h * 0.5, 0), M(0xeef4fa));
-        cap.scale.set(1.05, 0.35, 1.05); cap.position.y = h * 0.4 + h * 0.6 * rock.scale.y * 0.55; g.add(cap);
-        g.rotation.y = rnd(0, 6);
-        add(g, x, 0, z);
-      }, 3, 16);
-      // 光る 氷のはしら
-      ringProps(14, (x, z) => {
-        const h = rnd(6, 12);
-        const m = new T.Mesh(new T.OctahedronGeometry(h * 0.45, 0), M(0x7fc8f0, { roughness: 0.1, metalness: 0.2, emissive: 0x2a8ac0, emissiveIntensity: 0.45, transparent: true, opacity: 0.92 }));
-        m.scale.y = 2; m.rotation.set(rnd(-0.25, 0.25), rnd(0, 3), rnd(-0.25, 0.25));
-        add(m, x * 0.97, h * 0.5, z * 0.97);
-      }, 0, 6);
-      for (let i = 0; i < 18; i++) { const [x, z] = inside(8, 42); const h = rnd(0.6, 1.8); const m = add(new T.Mesh(new T.OctahedronGeometry(h * 0.4, 0), M(0x9fd8ff, { roughness: 0.1, emissive: 0x2a7ab0, emissiveIntensity: 0.25 })), x, h * 0.3, z); m.scale.y = 1.7; m.rotation.z = rnd(-0.4, 0.4); }
-      // ふぶき：つぶ＋すじ
-      const n = 1600, arr = new Float32Array(n * 3), spd = new Float32Array(n);
-      for (let i = 0; i < n; i++) { arr[i * 3] = rnd(-45, 45); arr[i * 3 + 1] = rnd(0, 26); arr[i * 3 + 2] = rnd(-45, 45); spd[i] = rnd(0.7, 1.3); }
-      const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(arr, 3));
-      const snow = new T.Points(sg, new T.PointsMaterial({ color: 0xffffff, size: 0.22, transparent: true, opacity: 0.9, depthWrite: false }));
-      snow.frustumCulled = false;
-      arena.add(snow);
-      const ns = 160, la = new Float32Array(ns * 6);
-      const sl = new T.BufferGeometry(); sl.setAttribute('position', new T.BufferAttribute(la, 3));
-      const streaks = new T.LineSegments(sl, new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
-      streaks.frustumCulled = false;
-      arena.add(streaks);
-      const sp0 = []; for (let i = 0; i < ns; i++) sp0.push([rnd(-40, 40), rnd(0.3, 14), rnd(-40, 40), rnd(2.5, 6)]);
-      arena.userData.anim.push((dt) => {
-        const gust = 1 + 0.6 * Math.max(0, Math.sin(G.clock * 0.5));
-        const wx = 16 * gust, wz = 5 * gust;
-        const cx = camera.position.x, cz = camera.position.z;
-        const a = sg.attributes.position;
-        for (let i = 0; i < n; i++) {
-          let x = a.getX(i) + wx * spd[i] * dt, y = a.getY(i) - 3 * spd[i] * dt, z = a.getZ(i) + wz * spd[i] * dt + Math.sin(G.clock * 2 + i) * dt;
-          if (y < 0) y += 26;
-          if (x - cx > 45) x -= 90; if (x - cx < -45) x += 90;
-          if (z - cz > 45) z -= 90; if (z - cz < -45) z += 90;
-          a.setXYZ(i, x, y, z);
-        }
-        a.needsUpdate = true;
-        const b = sl.attributes.position;
-        sp0.forEach((q, i) => {
-          q[0] += wx * 2.2 * dt; q[2] += wz * 2.2 * dt;
-          if (q[0] - cx > 40) { q[0] -= 80; q[1] = rnd(0.3, 14); q[2] = cz + rnd(-40, 40); }
-          if (q[2] - cz > 40) q[2] -= 80; if (q[2] - cz < -40) q[2] += 80;
-          const L = q[3] * gust;
-          b.setXYZ(i * 2, q[0], q[1], q[2]);
-          b.setXYZ(i * 2 + 1, q[0] - L * 0.95, q[1] + 0.15, q[2] - L * 0.3);
-        });
-        b.needsUpdate = true;
-        streaks.material.opacity = 0.25 + 0.3 * (gust - 1);
-      });
-      mists(30, 0xffffff, 0.4, 26, 0.3, 3, 9);   // 地面を はう 雪けむり
-    }
+    // ステージごとの 景色（stages/*.js）
+    if (SD.deco) SD.deco({ arena, add, ringProps, inside, mists });
     // うごかない 景色は まとめて 1つに
     mergeMeshes(arena, { flatten: true });
     scene.add(arena);
@@ -899,12 +759,14 @@
     atkHoldT: 0, plunge: false, plungeArmed: false,
     swordT: -1, swordHit: false, swordCd: 0, bazCd: 0, kbT: 0,
     ammo: 5, ammoT: 0, combo: 0, lastSword: -9, kabuto: 0,
+    spdMul: 1, push: new V3(), obst: null,   // ステージの しかけ（どろ・ベルトコンベア・はしら）
   };
   const AMMO_MAX = 5;
   const BASE_SPEED = 10, DASH_SPEED = 18, GRAV = 28;
 
   // ================= ボス共通 =================
   let boss = null;
+  let gim = null;            // ステージの しかけ（stages/*.js の setup が かえす）
   const tele = new T.Group();
   scene.add(tele);
   const projs = [];
@@ -1127,346 +989,8 @@
   }
   function angTo(b) { return Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z); }
 
-  // ---------- 練習用のまと ----------
-  function makeDummy() {
-    const g = new T.Group();
-    const post = new T.Mesh(new T.CylinderGeometry(0.5, 0.7, 3, 8), M(0x8a6a4a)); post.position.y = 1.5; g.add(post);
-    const body = new T.Mesh(new T.SphereGeometry(2, 12, 10), M(0xd8d8d8, { roughness: 0.5 })); body.position.y = 4.4; g.add(body);
-    [-1, 1].forEach((s) => { const arm = new T.Mesh(new T.BoxGeometry(2.6, 0.5, 0.5), M(0x8a6a4a)); arm.position.set(s * 2.6, 4.4, 0); g.add(arm); });
-    const ring = new T.Mesh(new T.TorusGeometry(1.2, 0.18, 6, 20), M(0xe04a3a)); ring.rotation.x = Math.PI / 2; ring.position.y = 6.3; g.add(ring);
-    const top = new T.Group(); top.position.y = 6.6; g.add(top);
-    const bodyG = new T.Group(); bodyG.position.y = 4.4; g.add(bodyG);
-    g.userData.update = () => {};
-    return { g, top, bodyG };
-  }
-  const BOSSES = {
-    dummy: {
-      name: 'れんしゅう ロボ', hp: 99999, radius: 2.4, height: 7,
-      build(b) {
-        const d = makeDummy();
-        b.model = d.g; b.S = 1;
-        addHit(b, d.bodyG, [0, 0, 0], 2.3);
-        addHit(b, d.top, [0, 0, 0], 1.0, true);
-        b.practice = true;
-      },
-      attacks: [],
-      move() {},
-    },
-
-    // ---------- ザリガニ ----------
-    cray: {
-      name: 'きょだいザリガニ', hp: 1100, radius: 4.2, height: 4.5, cam: 8, theme: 'swamp', par: 100,
-      build(b) {
-        b.model = Models.crayfish(); b.S = 4.2;
-        b.model.scale.setScalar(b.S);
-        const pt = b.model.userData.parts;
-        b.pt = pt;
-        addHit(b, pt.body, [0, 0.05, -0.05], 0.55);
-        addHit(b, pt.tail[1], [0, 0, -0.15], 0.38);
-        addHit(b, pt.tail[3], [0, 0, -0.15], 0.3);
-        pt.claws.forEach((c) => addHit(b, c.j, [0, 0, 1.1], 0.35));
-        addHit(b, pt.body, [0, 0.3, 0.95], 0.2, true);   // じゃくてん：あたま
-        b.pose = { up: 0, thrust: 0, spin: 0 };
-      },
-      exercise(b, i) { b.model.userData.update(i * 0.06); },
-      move(b, dt) {
-        faceTo(b, P.pos.x, P.pos.z, 1.6, dt);
-        b.moving = keepRange(b, dt, 7, 13, 4.5);
-      },
-      post(b) {
-        const { up, thrust } = b.pose;
-        b.pt.claws.forEach(({ arm, j, s }) => {
-          arm.rotation.x = lerp(arm.rotation.x, -0.9, up) + thrust * 0.5;
-          arm.rotation.y = lerp(arm.rotation.y, s * 0.55, Math.max(up, thrust));
-          j.rotation.y = lerp(j.rotation.y, -s * 0.3, thrust);
-          j.rotation.x = lerp(j.rotation.x, -0.9, up) + thrust * 0.6;
-        });
-        b.model.position.y = Math.max(0, b.jumpY || 0);
-      },
-      attacks: [
-        { name: 'はさみパンチ', range: [0, 11], w: 3, tw: 0.85, ta: 0.3, tr: 0.6,
-          start(b, a) { a.shape = { type: 'sector', c: b.pos.clone(), ang: b.yaw, half: 0.55, r: 11 }; },
-          wind(b, a, k) { b.pose.up = k; },
-          onAct(b, a) { b.pose.up = 0; b.pose.thrust = 1; b.pos.addScaledVector(fwd(b), 1.5); if (inShape(a.shape, P.pos)) hurtPlayer(15, b.pos); SFX.slash(); },
-          rec(b, a, k) { b.pose.thrust = 1 - k; } },
-        { name: 'きゅうせっきん', gap: true, range: [11, 99], w: 5, tw: 0.45, ta: 0.5, tr: 0.05, next: 'はさみパンチ',
-          start(b, a) {
-            faceTo(b, P.pos.x, P.pos.z, 99, 1);
-            const d = Math.hypot(P.pos.x - b.pos.x, P.pos.z - b.pos.z);
-            a.from = b.pos.clone();
-            a.to = b.pos.clone().addScaledVector(fwd(b), Math.max(0, d - 6.5));
-            a.shape = { type: 'rect', c: b.pos.clone(), ang: b.yaw, len: Math.max(4, d - 4), w: 6, h: 3 };
-          },
-          wind(b, a, k) { b.pose.up = k * 0.5; b.jumpY = -k * 0.3; },
-          onAct(b) { sweep(0.4, 0.3, 900, 200, 0.7); },
-          act(b, a, k) {
-            const e = 1 - (1 - k) * (1 - k);
-            b.pos.lerpVectors(a.from, a.to, e);
-            b.jumpY = Math.sin(k * Math.PI) * 1.6;
-            if (Math.random() < 0.6) burst(b.pos.clone().add(new V3(rnd(-3, 3), 0.2, rnd(-3, 3))), 0x4a4630, 2, 5, 0.4, 0.6);
-            if (!a.hitDone && Math.hypot(P.pos.x - b.pos.x, P.pos.z - b.pos.z) < b.def.radius + 1.2 && P.pos.y < 3) a.hitDone = hurtPlayer(14, b.pos, 14);
-          },
-          end(b) { b.jumpY = 0; SFX.boom(); shockRing(b.pos, 5, 0x8a8060); } },
-        { name: 'あわ', range: [9, 99], w: 3, tw: 0.7, ta: 0.2, tr: 0.7,
-          wind(b, a, k) { b.pose.up = k * 0.3; },
-          onAct(b) {
-            b.pose.up = 0;
-            const n = b.rage ? 7 : 5;
-            const mouth = b.pt.body.localToWorld(new V3(0, 0.1, 1.1));
-            const base = angTo(b);
-            for (let i = 0; i < n; i++) {
-              const a = base + (i - (n - 1) / 2) * 0.22;
-              spawnProj({ pos: mouth.clone(), vel: new V3(Math.sin(a), 0.05, Math.cos(a)).multiplyScalar(b.rage ? 13 : 10), r: 0.9, dmg: 10, life: 3.5, kind: 'bubble' });
-            }
-            noise(0.4, 0.2, 400, 2000);
-          } },
-        { name: 'とっしん', gap: true, range: [12, 99], w: 2, tw: 1.0, ta: 0.85, tr: 0.9,
-          start(b, a) { faceTo(b, P.pos.x, P.pos.z, 99, 1); a.shape = { type: 'rect', c: b.pos.clone(), ang: b.yaw, len: 24, w: 7 }; },
-          wind(b, a, k) { b.pose.up = k * 0.6; b.jumpY = 0; },
-          onAct(b) { b.pose.up = 0; b.pose.thrust = 1; },
-          act(b, a, k, dt) {
-            b.pos.addScaledVector(fwd(b), 26 * dt * b.spd);
-            if (!a.hitDone && P.pos.distanceTo(b.pos) < b.def.radius + 1.6 && P.pos.y < 4) { a.hitDone = hurtPlayer(20, b.pos, 16); }
-          },
-          rec(b, a, k) { b.pose.thrust = 1 - k; } },
-        { name: 'はさみ だいかいてん', strong: true, range: [0, 15], w: 4, tw: 1.6, ta: 1.0, tr: 1.3,
-          start(b, a) { a.shape = { type: 'circle', c: b.pos.clone(), r: 12, h: 3.2 }; },
-          wind(b, a, k) { b.pose.up = k; b.jumpY = Math.sin(k * Math.PI) * 0.6; },
-          onAct(b) { b.pose.up = 0; b.pose.thrust = 1; SFX.boom(); },
-          act(b, a, k, dt) {
-            b.yaw += 12.6 * dt * b.spd;
-            if (!a.hitDone && inShape(a.shape, P.pos)) a.hitDone = hurtPlayer(30, b.pos, 18);
-            if (Math.random() < 0.5) burst(b.pos.clone().add(new V3(rnd(-8, 8), 0.3, rnd(-8, 8))), 0x5f6a3a, 2, 6, 0.4, 0.5);
-          },
-          rec(b, a, k) { b.pose.thrust = 1 - k; } },
-      ],
-    },
-
-    // ---------- キャタピラロボ ----------
-    tank: {
-      name: 'キャタピラロボ', appear: 'きょだいメカ', hp: 1400, radius: 4.6, height: 10, theme: 'factory', par: 120, armor: 0.85,
-      build(b) {
-        b.model = Models.tankBot(); b.S = 3.1;
-        b.model.scale.setScalar(b.S);
-        b.model.userData.mode = 'game';
-        const pt = b.model.userData.parts;
-        b.pt = pt;
-        addHit(b, pt.body, [0, 0.55, 0], 1.25);
-        addHit(b, pt.chest, [0, 0.1, 0], 0.62);
-        addHit(b, pt.head, [0, 0.1, 0], 0.32);
-        addHit(b, pt.armL.wr, [0, -0.3, 0], 0.4);
-        addHit(b, pt.armR.wr, [0, -0.3, 0], 0.4);
-        addHit(b, pt.eng, [0, 0.05, -0.05], 0.4, true);  // じゃくてん：せなかの エンジン
-        b.waist = 0;
-        b.pose = { raise: 0, spread: 0, slam: 0 };
-      },
-      exercise(b, i) { const ip = b.model.userData.input; ip.move = Math.sin(i * 0.3); ip.turn = Math.cos(i * 0.4); ip.waist = Math.sin(i * 0.2); ip.grab = (i % 20) / 20; b.model.userData.update(i * 0.06); },
-      reset(b) { Object.assign(b.model.userData.input, { move: 0, turn: 0, waist: 0, grab: 0 }); },
-      move(b, dt) {
-        const turn = faceTo(b, P.pos.x, P.pos.z, b.rage ? 0.9 : 0.7, dt);
-        b.moving = turn > 0.5 ? 0.3 : keepRange(b, dt, 8, 14, 5);
-        b.turnIn = turn > 0.05 ? 1 : 0;
-      },
-      anim(b, dt) {
-        const ud = b.model.userData;
-        ud.input.move = clamp((b.moving || 0) + (b.rush ? 1 : 0), -1, 1);
-        ud.input.turn = b.turnIn || 0;
-        // 上半身はプレイヤーを見る（ゆっくり）
-        if (!b.spin) {
-          let want = angTo(b) - b.yaw;
-          want = ((want + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          want = clamp(want, -1.3, 1.3);
-          b.waist += clamp(want - b.waist, -1.5 * dt, 1.5 * dt);
-        } else b.waist += b.spin * dt;
-        ud.input.waist = b.waist;
-        ud.input.grab = b.pose.slam;
-      },
-      post(b) {
-        const { raise, spread, slam } = b.pose;
-        const A = b.pt.armR, L = b.pt.armL;
-        if (raise > 0) { A.sh.rotation.x = lerp(A.sh.rotation.x, -2.6, raise) + slam * 2.2; A.el.rotation.x = lerp(A.el.rotation.x, -0.3, raise); }
-        if (spread > 0) {
-          [A, L].forEach((X, i) => { const s = i === 0 ? -1 : 1; X.sh.rotation.x = lerp(X.sh.rotation.x, -1.5, spread); X.sh.rotation.z = lerp(X.sh.rotation.z, s * 1.2, spread); X.el.rotation.x = lerp(X.el.rotation.x, 0, spread); });
-        }
-      },
-      attacks: [
-        { name: 'クロー', range: [0, 10], w: 3, tw: 0.8, ta: 0.3, tr: 0.7,
-          start(b, a) { a.shape = { type: 'sector', c: b.pos.clone(), ang: b.yaw + b.waist, half: 0.6, r: 10, h: 4 }; b.spinLock = true; },
-          wind(b, a, k) { b.pose.raise = k; },
-          onAct(b, a) { b.pose.slam = 1; if (inShape(a.shape, P.pos)) hurtPlayer(16, b.pos); SFX.boom(); const f = new V3(Math.sin(a.shape.ang), 0, Math.cos(a.shape.ang)); shockRing(b.pos.clone().addScaledVector(f, 6), 4, 0xffffff); },
-          rec(b, a, k) { b.pose.raise = 1 - k; b.pose.slam = 1 - k; } },
-        { name: 'ミサイル', gap: true, range: [8, 99], w: 3, tw: 0.8, ta: 0.6, tr: 0.6,
-          wind(b, a, k) { b.pose.spread = k * 0.4; },
-          onAct(b, a) { a.n = 0; a.max = b.rage ? 8 : 5; },
-          act(b, a, k) {
-            const want = Math.floor(k * a.max);
-            while (a.n < want) {
-              a.n++;
-              const from = b.pt.chest.localToWorld(new V3(rnd(-0.4, 0.4), 0.6, -0.2));
-              const tgt = P.pos.clone().add(new V3(rnd(-5, 5), 0, rnd(-5, 5)));
-              if (a.n === 1) tgt.copy(P.pos);
-              spawnMissile(from, tgt, 1.5 + a.n * 0.12);
-              SFX.shot();
-            }
-          },
-          rec(b, a, k) { b.pose.spread = 0.4 * (1 - k); } },
-        { name: 'とっしん', gap: true, range: [13, 99], w: 2, tw: 1.1, ta: 1.1, tr: 1.0,
-          start(b, a) { faceTo(b, P.pos.x, P.pos.z, 99, 1); a.shape = { type: 'rect', c: b.pos.clone(), ang: b.yaw, len: 26, w: 8 }; },
-          onAct(b) { b.rush = true; },
-          act(b, a, k, dt) {
-            b.pos.addScaledVector(fwd(b), 24 * dt * b.spd);
-            if (Math.random() < 0.6) burst(b.pos.clone().add(new V3(rnd(-3, 3), 0.3, rnd(-3, 3))), 0x666666, 2, 4, 0.5, 0.6);
-            if (!a.hitDone && P.pos.distanceTo(b.pos) < b.def.radius + 1.6 && P.pos.y < 6) a.hitDone = hurtPlayer(20, b.pos, 18);
-          },
-          rec(b) { b.rush = false; } },
-        { name: 'なぎはらい だいかいてん', strong: true, range: [0, 14], w: 4, tw: 1.6, ta: 1.2, tr: 1.4,
-          start(b, a) { a.shape = { type: 'circle', c: b.pos.clone(), r: 11.5, h: 4.5 }; },
-          wind(b, a, k) { b.pose.spread = k; },
-          onAct(b) { b.spin = 15; SFX.boom(); },
-          act(b, a) { if (!a.hitDone && inShape(a.shape, P.pos)) a.hitDone = hurtPlayer(30, b.pos, 20); },
-          rec(b, a, k) { b.spin = 0; b.pose.spread = 1 - k; },
-          end(b) { b.waist = ((b.waist + Math.PI) % (Math.PI * 2)) - Math.PI; } },
-      ],
-    },
-
-    // ---------- こおりのドラゴン ----------
-    dragon: {
-      name: 'こおりのドラゴン', hp: 1600, radius: 3.8, height: 7, theme: 'ice', par: 140,
-      build(b) {
-        b.model = Models.iceDragon(); b.S = 1.6;
-        b.model.scale.setScalar(b.S);
-        b.model.userData.fire = false;
-        b.model.userData.fireRange = 1.5;
-        const pt = b.model.userData.parts;
-        b.pt = pt;
-        addHit(b, pt.fly, [0, 0, -0.6], 1.9);
-        if (pt.neck.length) addHit(b, pt.neck[Math.floor(pt.neck.length / 2)], [0, 0, 0], 0.8);
-        if (pt.tail.length > 2) { addHit(b, pt.tail[1], [0, 0, 0], 0.9); addHit(b, pt.tail[Math.min(4, pt.tail.length - 1)], [0, 0, 0], 0.7); }
-        b.alt = 0; b.altWant = 0;
-        b.baseY = null;
-        b.walk = 0;
-      },
-      exercise(b, i) { const ud = b.model.userData; if (i === 3) ud.act('breath'); ud.flap = 1 + (i % 3) * 0.5; ud.update(i * 0.06); },
-      reset(b) { b.model.userData.flap = 1; },
-      // じゃくてん：せなかの まんなか（かたの すこし うしろ）から つき出る 大きな 氷のツノ
-      afterOpt(b) {
-        const pt = b.pt;
-        // 胴の 表面（せなかの トゲの 先ではなく 胴そのもの）に つける
-        const local = new V3(0, 0.6, 0.3);
-        const cm = new T.MeshStandardMaterial({ color: 0xbff4ff, emissive: 0x2a9ad0, emissiveIntensity: 0.6, flatShading: true, roughness: 0.1, metalness: 0.2 });
-        const crys = new T.Group();
-        crys.position.copy(local);
-        // 根もとが 太く 体に うまった 円すい（せなかの トゲと 同じ むき）
-        // [x, y, z, 根もとの太さ, 長さ, 前後のかたむき, 左右のかたむき]
-        [[0, -0.12, 0, 0.3, 1.55, -0.45, 0], [0.24, -0.1, 0.12, 0.12, 0.55, -0.55, -0.5], [-0.24, -0.1, 0.12, 0.12, 0.55, -0.55, 0.5]].forEach(([x, y, z, r, h, rx, rz]) => {
-          const g = new T.ConeGeometry(r, h, 5, 1);
-          g.translate(0, h / 2, 0);
-          const m = new T.Mesh(g, cm);
-          m.position.set(x, y, z); m.rotation.set(rx, 0, rz);
-          m.castShadow = true;
-          crys.add(m);
-        });
-        pt.fly.add(crys);
-        addHit(b, crys, [0, 0.55, -0.25], 0.5, true);
-      },
-      move(b, dt) {
-        faceTo(b, P.pos.x, P.pos.z, 1.8, dt);
-        b.moving = keepRange(b, dt, 9, 15, 6);
-      },
-      anim(b, dt) {
-        b.alt = lerp(b.alt, b.altWant, 1 - Math.pow(0.05, dt));
-        b.model.userData.flap = b.alt > 2 ? 1.6 : 0.6;
-        b.walk += dt * 6 * Math.abs(b.moving || 0) * b.spd;
-      },
-      post(b) {
-        const pt = b.pt;
-        // 地面に 立つ ポーズ（飛ぶときは モデルの 羽ばたき）
-        const st = 1 - clamp(b.alt / 2.5, 0, 1);
-        if (st > 0) {
-          pt.fly.position.y *= 1 - st;
-          pt.fly.rotation.x *= 1 - st;
-          const mv = clamp(Math.abs(b.moving || 0), 0, 1);
-          pt.legs.forEach((L, i) => {
-            const sw = Math.sin(b.walk + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.38 * mv;
-            const want = L.front ? [-0.1 + sw, 0.18, -0.08] : [0.1 + sw, -0.2, 0.1];
-            L.hip.rotation.x = lerp(L.hip.rotation.x, want[0], st);
-            L.knee.rotation.x = lerp(L.knee.rotation.x, want[1], st);
-            L.foot.rotation.x = lerp(L.foot.rotation.x, want[2], st);
-            L.hip.rotation.z = L.s * 0.08;
-          });
-          pt.wings.forEach(({ pv, s: sg }) => {
-            // たたんで 横に ねかせる（せなかの 結晶が 見えるように）
-            pv.rotation.z = lerp(pv.rotation.z, sg * (0.12 + 0.05 * Math.sin(G.clock * 1.5)), st);
-            pv.rotation.y = lerp(pv.rotation.y, sg * 0.95, st);
-            pv.rotation.x = lerp(pv.rotation.x, -0.1, st);
-          });
-        }
-        // 足のうらが 地面に つく高さを はじめに しらべる
-        if (b.baseY == null) {
-          b.model.position.y = 0;
-          b.model.updateMatrixWorld(true);
-          let minY = 1e9;
-          pt.legs.forEach((L) => { minY = Math.min(minY, L.foot.localToWorld(new V3(0, -0.12, 0)).y); });
-          b.baseY = -minY;
-        }
-        b.model.position.y = b.baseY + b.alt;
-        if (b.bite) pt.head.rotation.x -= 0.5 * b.bite;
-        if (b.roar) { pt.head.rotation.x -= 0.6 * b.roar; pt.jaw.rotation.x += 0.5 * b.roar; }
-        // 氷の かたまりは 出さない（見えない所へ）
-        pt.boulder.visible = false;
-        pt.boulder.position.set(0, -200, 0);
-      },
-      attacks: [
-        { name: 'かみつき', range: [0, 10], w: 3, tw: 0.75, ta: 0.3, tr: 0.6,
-          start(b, a) { a.shape = { type: 'sector', c: b.pos.clone(), ang: b.yaw, half: 0.5, r: 11, h: 5 }; },
-          wind(b, a, k) { b.bite = k; },
-          onAct(b, a) { b.pos.addScaledVector(fwd(b), 2.5); if (inShape(a.shape, P.pos)) hurtPlayer(15, b.pos); SFX.slash(); },
-          rec(b, a, k) { b.bite = 1 - k; } },
-        { name: 'こおりのブレス', range: [7, 22], w: 3, tw: 0.9, ta: 1.5, tr: 0.7,
-          start(b, a) { a.shape = { type: 'sector', c: b.pos.clone(), ang: b.yaw, half: 0.3, r: 20, h: 6 }; a.tick = 0; },
-          onAct(b) { b.model.userData.act('breath'); noise(1.4, 0.2, 2000, 9000); },
-          act(b, a, k, dt) {
-            a.tick -= dt;
-            if (a.tick <= 0 && inShape(a.shape, P.pos)) { a.tick = 0.5; hurtPlayer(7, b.pos, 8); }
-          } },
-        { name: 'つらら おとし', gap: true, range: [12, 99], w: 2, tw: 0.7, ta: 1.0, tr: 0.6,
-          wind(b, a, k) { b.roar = k; },
-          onAct(b, a) { a.n = 0; a.max = b.rage ? 10 : 6; tone(200, 0.6, 'sawtooth', 0.12, 80); },
-          act(b, a, k) {
-            const want = Math.floor(k * a.max);
-            while (a.n < want) {
-              a.n++;
-              const tgt = P.pos.clone().add(a.n === 1 ? new V3() : new V3(rnd(-7, 7), 0, rnd(-7, 7)));
-              spawnIcicle(tgt, 1.3);
-            }
-          },
-          rec(b, a, k) { b.roar = 1 - k; } },
-        { name: 'しっぽ かいてん', range: [0, 9], w: 2, tw: 0.9, ta: 0.6, tr: 0.7,
-          start(b, a) { a.shape = { type: 'circle', c: b.pos.clone(), r: 10, h: 2.8 }; },
-          act(b, a, k, dt) { b.yaw += 10.5 * dt * b.spd; if (!a.hitDone && inShape(a.shape, P.pos)) a.hitDone = hurtPlayer(18, b.pos, 16); } },
-        { name: 'きゅうこうか', strong: true, range: [0, 99], w: 4, tw: 2.4, ta: 0.45, tr: 1.6,
-          start(b, a) { a.shape = { type: 'circle', c: P.pos.clone(), r: 9, h: 3 }; a.from = b.pos.clone(); },
-          wind(b, a, k) {
-            b.altWant = 16 * Math.min(1, k * 2);
-            if (k < 0.7) { a.shape.c.x = P.pos.x; a.shape.c.z = P.pos.z; if (a.tele) a.tele.position.set(P.pos.x, 0.08, P.pos.z); }
-            faceTo(b, a.shape.c.x, a.shape.c.z, 3, 1 / 60);
-          },
-          onAct(b, a) { a.from = b.pos.clone(); a.fromAlt = b.alt; },
-          act(b, a, k) {
-            b.pos.lerpVectors(a.from, new V3(a.shape.c.x, 0, a.shape.c.z), k);
-            b.alt = b.altWant = a.fromAlt * (1 - k * k);
-          },
-          end(b, a) {
-            b.alt = b.altWant = 0;
-            SFX.boom(); G.shake = 0.9;
-            shockRing(a.shape.c, 10, 0xbfeaff);
-            burst(a.shape.c.clone().add(new V3(0, 0.5, 0)), 0xbfeaff, 30, 16, 0.5, 0.8);
-            if (inShape(a.shape, P.pos)) hurtPlayer(32, a.shape.c, 20);
-          },
-          endAtAct: true },
-      ],
-    },
-  };
+  // ボスの せってい（stages/*.js が 入れる）
+  const BOSSES = {};
 
   // ---------- 弾 ----------
   const bubbleMat = new T.MeshStandardMaterial({ color: 0xcfefff, transparent: true, opacity: 0.6, roughness: 0.1, metalness: 0.2 });
@@ -1567,6 +1091,8 @@
     if (!boss) return;
     scene.remove(boss.model);
     scene.remove(boss.shadow);
+    disposeTree(boss.model);
+    disposeTree(boss.shadow);
     boss.hits.forEach((h) => { if (h.dbg) scene.remove(h.dbg); });
     boss = null;
     while (tele.children.length) killTele(tele.children[0]);
@@ -1716,7 +1242,7 @@
     $('stickBase').classList.toggle('dash', P.dash);
     if (mag > 0.3 && boss && boss.practice) { P.moveT = (P.moveT || 0) + dt; if (P.moveT > 1) tutDone('move'); }
 
-    const spd = P.dash ? DASH_SPEED : BASE_SPEED;
+    const spd = (P.dash ? DASH_SPEED : BASE_SPEED) * P.spdMul;
     const want = mv.clone().multiplyScalar(spd);
     const acc = P.grounded ? 12 : 4;
     // くうちゅうで アタックを おしている間は その場で かまえる（かぶとわりの ため）
@@ -1770,6 +1296,7 @@
     }
     else if (!P.flying) P.vel.y -= GRAV * dt;
     P.pos.addScaledVector(P.vel, dt);
+    if (P.grounded) P.pos.addScaledVector(P.push, dt);   // ベルトコンベアで ながされる
     if (P.plunge === 'drop') plungeCheck();
     if (P.pos.y <= 0) {
       if (!P.grounded) { burst(P.pos.clone().add(new V3(0, 0.1, 0)), 0xdddddd, 5, 3, 0.2, 0.3); }
@@ -1784,6 +1311,12 @@
       const topY = boss.def.height + (boss.alt || 0);
       if (d < R && P.pos.y < topY && P.pos.y + 2 > (boss.alt || 0)) { P.pos.x = boss.pos.x + dx / (d || 1) * R; P.pos.z = boss.pos.z + dz / (d || 1) * R; }
     }
+    // はしら などに めりこまない
+    if (P.obst) P.obst.forEach((o) => {
+      if (o.dead || P.pos.y > o.h) return;
+      const dx = P.pos.x - o.x, dz = P.pos.z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.5;
+      if (d < R) { P.pos.x = o.x + dx / (d || 1) * R; P.pos.z = o.z + dz / (d || 1) * R; }
+    });
     const r = Math.hypot(P.pos.x, P.pos.z);
     if (r > ARENA_R) { P.pos.x *= ARENA_R / r; P.pos.z *= ARENA_R / r; }
 
@@ -2042,13 +1575,47 @@
     { key: 'tank', theme: 'factory', title: 'ステージ2　こうじょう' },
     { key: 'dragon', theme: 'ice', title: 'ステージ3　こおりの たにま' },
   ];
+  // ステージの ファイルと モデルは 遊ぶときに はじめて よみこむ
+  const STAGE_FILES = {
+    practice: { file: 'stages/practice.js', models: [] },
+    swamp: { file: 'stages/swamp.js', models: ['models/fly-models.js'] },
+    factory: { file: 'stages/factory.js', models: ['models/tank-bot.js'] },
+    ice: { file: 'stages/ice.js', models: ['models/ice-dragon.js'] },
+  };
+  const loadedJs = {};
+  function loadJs(src) {
+    if (loadedJs[src]) return loadedJs[src];
+    loadedJs[src] = new Promise((res, rej) => {
+      const el = document.createElement('script');
+      el.src = src + '?v=' + (window.DK_VER || 1);
+      el.onload = res;
+      el.onerror = () => { delete loadedJs[src]; rej(new Error('よみこめませんでした：' + src)); };
+      document.head.appendChild(el);
+    });
+    return loadedJs[src];
+  }
+  function needStage(theme) {
+    const f = STAGE_FILES[theme];
+    return f.models.reduce((p, m) => p.then(() => loadJs(m)), Promise.resolve()).then(() => loadJs(f.file));
+  }
+  let loadingNow = false;
   function startStage(i) {
+    if (loadingNow) return;
+    const st = STAGES[i];
+    if (THEMES[st.theme]) { startStageNow(i); return; }
+    loadingNow = true;
+    $('loadMsg').classList.remove('hide');
+    needStage(st.theme).then(() => { loadingNow = false; $('loadMsg').classList.add('hide'); startStageNow(i); })
+      .catch((e) => { loadingNow = false; $('loadMsg').classList.add('hide'); showErr(e.message + '　ネットを たしかめて、もういちど おしてね'); });
+  }
+  function startStageNow(i) {
     G.stage = i;
     const st = STAGES[i];
     removeBoss();
     while (projs.length) removeProj(0);
     buildArena(st.theme);
     boss = makeBoss(st.key);
+    gim = THEMES[st.theme].setup ? THEMES[st.theme].setup(arena) : null;
     boss.pos.set(0, 0, -16);
     boss.yaw = 0;
     P.pos.set(0, 0, 14); P.vel.set(0, 0, 0); P.yaw = Math.PI;
@@ -2170,6 +1737,7 @@
     removeBoss();
     while (projs.length) removeProj(0);
     buildArena('practice');
+    gim = null;
     boss = makeBoss('cray'); boss.pos.set(0, 0, -6); boss.practice = true;
     P.pos.set(0, 0, 8); P.yaw = Math.PI;
     hero.rotation.x = 0;
@@ -2265,6 +1833,8 @@
         if (s !== contLastSec) { contLastSec = s; $('contNum').textContent = String(Math.max(0, s)); SFX.tick(); }
         if (contT <= 0) gameOver();
       }
+      P.spdMul = 1; P.push.set(0, 0, 0); P.obst = gim && gim.obstacles;
+      if (gim && gim.update) gim.update(sdt);
       if (G.mode === 'play' || G.mode === 'down' || G.mode === 'clear' || G.mode === 'cont') heroUpdate(sdt);
       else { placeHero(); hero.userData.update(G.clock); }
       if (boss) bossUpdate(boss, (G.mode === 'intro') ? sdt * 0.4 : sdt);
@@ -2287,12 +1857,25 @@
     renderer.render(scene, camera);
   }
 
+  // ステージの ファイルが つかう 道具
+  window.DK = {
+    T, V3, clamp, lerp, rnd, G, P, SFX, tone, noise, sweep, ring, burst, flash, shockRing, banner, popup, M, getTex, GLOW, ARENA_R,
+    addHit, faceTo, fwd, keepRange, angTo, inShape, makeTele, killTele, teleProgress, hurtPlayer, hitBoss, weakHit, bodyHit, hitFx,
+    spawnProj, spawnMissile, spawnIcicle, explodeAt, camera, scene, easy, disposeTree,
+    get boss() { return boss; },
+    get gim() { return gim; },
+    defineStage(key, def) { THEMES[key] = def; BOSSES[def.bossKey] = def.boss; },
+  };
+
   // テスト用
-  window.__G = { G, P, hero, renderer, camera, scene, get boss() { return boss; }, startStage, inp, hurtPlayer, hitBoss, doContinue };
+  window.__G = { G, P, hero, renderer, camera, scene, get boss() { return boss; }, get gim() { return gim; }, startStage, startAttack, inp, hurtPlayer, hitBoss, doContinue };
 
   resize();
-  toTitle();
   stickHome();
-  $('loading').remove();
-  requestAnimationFrame(loop);
+  // タイトルの うしろに 出す ステージだけ さきに よみこむ
+  needStage('practice').then(() => needStage('swamp')).then(() => {
+    toTitle();
+    $('loading').remove();
+    requestAnimationFrame(loop);
+  }).catch((e) => { $('loading').textContent = e.message; });
 })();
