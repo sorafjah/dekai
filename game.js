@@ -1348,27 +1348,27 @@
       },
       exercise(b, i) { const ud = b.model.userData; if (i === 3) ud.act('breath'); ud.flap = 1 + (i % 3) * 0.5; ud.update(i * 0.06); },
       reset(b) { b.model.userData.flap = 1; },
-      // じゃくてん：せなか（つばさの つけね）の 氷の結晶
+      // じゃくてん：せなかの まんなか（かたの すこし うしろ）から つき出る 大きな 氷のツノ
       afterOpt(b) {
         const pt = b.pt;
         b.model.updateMatrixWorld(true);
-        const o = pt.fly.localToWorld(new V3(0, 0, -1.3));
+        const o = pt.fly.localToWorld(new V3(0, 0, 0.3));
         const rc = new T.Raycaster(new V3(o.x, o.y + 40, o.z), new V3(0, -1, 0));
         const hit = rc.intersectObject(pt.fly, true).find((h) => h.object.isMesh);
-        const top = hit ? hit.point : o.clone().add(new V3(0, b.S, 0));
+        const top = hit ? hit.point : o.clone().add(new V3(0, b.S * 0.7, 0));
         const local = pt.fly.worldToLocal(top.clone());
         const cm = new T.MeshStandardMaterial({ color: 0xbff4ff, emissive: 0x2a9ad0, emissiveIntensity: 0.6, flatShading: true, roughness: 0.1, metalness: 0.2 });
         const crys = new T.Group();
         crys.position.copy(local);
-        [[0, 0.32, 0, 0.3, 1.9], [0.16, 0.2, 0.08, 0.18, 1.6], [-0.15, 0.18, -0.06, 0.17, 1.5], [0.02, 0.16, -0.2, 0.15, 1.4]].forEach(([x, y, z, r, sy], i) => {
+        // [x, y, z, 太さ, 長さ（たて倍率）, 前後のかたむき, 左右のかたむき]
+        [[0, 0.62, 0, 0.27, 3.4, -0.3, 0], [0.26, 0.18, 0.02, 0.15, 2.4, -0.2, -0.45], [-0.26, 0.18, 0.02, 0.15, 2.4, -0.2, 0.45], [0, 0.14, 0.24, 0.14, 2.0, 0.1, 0]].forEach(([x, y, z, r, sy, rx, rz]) => {
           const m = new T.Mesh(new T.OctahedronGeometry(r, 0), cm);
-          m.scale.y = sy; m.position.set(x, y, z); m.rotation.set(i * 0.3, i, (i - 1.5) * 0.35);
+          m.scale.y = sy; m.position.set(x, y, z); m.rotation.set(rx, 0.4, rz);
           m.castShadow = true;
           crys.add(m);
         });
-        crys.scale.setScalar(1.7);
         pt.fly.add(crys);
-        addHit(b, crys, [0, 0.3, 0], 0.4, true);
+        addHit(b, crys, [0, 0.75, -0.1], 0.6, true);
       },
       move(b, dt) {
         faceTo(b, P.pos.x, P.pos.z, 1.8, dt);
