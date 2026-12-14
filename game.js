@@ -15,7 +15,7 @@
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.1, 500);
   const hemi = new T.HemisphereLight(0xffffff, 0x4a5868, 0.95);
@@ -23,7 +23,7 @@
   const sun = new T.DirectionalLight(0xffffff, 0.85);
   sun.position.set(25, 45, 18);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
@@ -47,7 +47,18 @@
     el.textContent = 'エラー: ' + msg;
   }
   window.addEventListener('error', (e) => showErr(e.message || String(e)));
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showErr('がめんの じゅんびが とぎれました。ページを よみこみなおしてください'); }, false);
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showErr('がめんの じゅんびが とぎれました（iPadの メモリ不足かも）。ページを よみこみなおしてください'); }, false);
+  canvas.addEventListener('webglcontextrestored', () => { const el = document.getElementById('errBox'); if (el) el.remove(); }, false);
+  // おもいときは 自動で 画面の こまかさを 下げる
+  let prNow = Math.min(window.devicePixelRatio || 1, 1.5), slowSum = 0, slowN = 0;
+  function autoQuality(dt) {
+    slowSum += dt; slowN++;
+    if (slowN >= 90) {
+      const avg = slowSum / slowN;
+      if (avg > 1 / 38 && prNow > 0.9) { prNow = Math.max(0.85, prNow - 0.2); renderer.setPixelRatio(prNow); resize(); }
+      slowSum = 0; slowN = 0;
+    }
+  }
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -696,7 +707,7 @@
       const steel = M(0x4c535b, { metalness: 0.5, roughness: 0.5 });
       for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + 0.2; add(new T.Mesh(new T.BoxGeometry(1.6, 34, 1.6), steel), Math.cos(a) * 62, 17, Math.sin(a) * 62); }
       [-20, 20].forEach((z) => { const beam = new T.Mesh(new T.BoxGeometry(130, 1.6, 1.2), steel); beam.position.set(0, 32, z); arena.add(beam); });
-      const crane = new T.Mesh(new T.BoxGeometry(2.2, 1.4, 44), M(0xb08a20, { metalness: 0.3 })); crane.position.set(10, 30.8, 0); arena.add(crane);
+      const crane = new T.Mesh(new T.BoxGeometry(2.2, 1.4, 44), M(0xb08a20, { metalness: 0.3 })); crane.position.set(10, 30.8, 0); crane.userData.noMerge = true; arena.add(crane);
       arena.userData.anim.push((dt) => { crane.position.x = Math.sin(G.clock * 0.08) * 40; });
       // ゆかの 黄色い線
       [[-30, 0, 0.6, 50], [30, 0, 0.6, 50], [0, -30, 50, 0.6], [0, 30, 50, 0.6]].forEach(([x, z, w, d]) => { const l = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: 0xc8a020, transparent: true, opacity: 0.55 })); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.03, z); arena.add(l); });
@@ -761,12 +772,121 @@
       });
       mists(30, 0xffffff, 0.4, 26, 0.3, 3, 9);   // 地面を はう 雪けむり
     }
+    // うごかない 景色は まとめて 1つに
+    mergeMeshes(arena, { flatten: true });
     scene.add(arena);
   }
 
+
+  // ================= 軽くする：うごかない パーツを まとめる =================
+  // iPadは「パーツの数（描く回数）」が多いと 重くなる。三角形の数より こちらが きく。
+  function matKey(m) {
+    const c = (x) => (x ? x.getHexString() : '-');
+    return [m.type, c(m.color), c(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.side, m.transparent, m.opacity, m.map ? m.map.uuid : '-', m.depthWrite, m.blending].join('|');
+  }
+  const mInv = new T.Matrix4(), mRel = new T.Matrix4();
+  function mergeMeshes(root, opt) {
+    opt = opt || {};
+    const skip = opt.skip || new Set();
+    const dyn = opt.dynamic || new Set();
+    root.updateMatrixWorld(true);
+    const groups = new Map();
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || Array.isArray(o.material)) return;
+      if (o.children.length || skip.has(o) || dyn.has(o) || !o.visible || (o.userData && o.userData.noMerge)) return;
+      if (o.geometry.morphAttributes && Object.keys(o.geometry.morphAttributes).length) return;
+      const g = o.geometry;
+      const attrs = ['position', 'normal', 'uv', 'color'].filter((a) => g.attributes[a]).join(',');
+      if (Object.keys(g.attributes).some((a) => !['position', 'normal', 'uv', 'color'].includes(a))) return;
+      if (!g.attributes.position || !g.attributes.normal) return;
+      const par = opt.flatten ? root : o.parent;
+      const key = par.uuid + '#' + attrs + '#' + matKey(o.material);
+      if (!groups.has(key)) groups.set(key, { par, attrs: attrs.split(','), list: [] });
+      groups.get(key).list.push(o);
+    });
+    let saved = 0;
+    groups.forEach(({ par, attrs, list }) => {
+      if (list.length < 2) return;
+      mInv.copy(par.matrixWorld).invert();
+      const parts2 = list.map((o) => {
+        let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        mRel.multiplyMatrices(mInv, o.matrixWorld);
+        g.applyMatrix4(mRel);
+        return g;
+      });
+      const total = parts2.reduce((n, g) => n + g.attributes.position.count, 0);
+      const out = new T.BufferGeometry();
+      attrs.forEach((a) => {
+        const size = parts2[0].attributes[a].itemSize;
+        const arr = new Float32Array(total * size);
+        let off = 0;
+        parts2.forEach((g) => { arr.set(g.attributes[a].array, off); off += g.attributes[a].count * size; });
+        out.setAttribute(a, new T.BufferAttribute(arr, size));
+      });
+      out.computeBoundingSphere();
+      const m = new T.Mesh(out, list[0].material);
+      m.castShadow = list.some((o) => o.castShadow);
+      m.receiveShadow = list.some((o) => o.receiveShadow);
+      m.renderOrder = list[0].renderOrder;
+      par.add(m);
+      list.forEach((o) => { o.parent.remove(o); });
+      parts2.forEach((g) => g.dispose());
+      saved += list.length - 1;
+    });
+    return saved;
+  }
+  // ためしに 動かして、うごく パーツを みつける
+  function findDynamic(model, exercise) {
+    const meshes = [];
+    model.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    const snap = (o) => {
+      const m = o.material || {};
+      return [o.position.x, o.position.y, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w, o.scale.x, o.scale.y, o.scale.z, o.visible,
+        m.color ? m.color.getHex() : 0, m.emissive ? m.emissive.getHex() : 0, m.opacity, m.emissiveIntensity, o.geometry && o.geometry.attributes.position ? o.geometry.attributes.position.version : 0].map((v) => (typeof v === 'number' ? v.toFixed(4) : v)).join(',');
+    };
+    const base = new Map();
+    meshes.forEach((o) => base.set(o, snap(o)));
+    const dyn = new Set();
+    for (let i = 0; i < 70; i++) {
+      exercise(i);
+      meshes.forEach((o) => { if (!dyn.has(o) && snap(o) !== base.get(o)) dyn.add(o); });
+    }
+    return dyn;
+  }
+  // parts に 名前がある ものは まとめない（ゲームや モデルが 直接 うごかす）
+  function partRefs(parts) {
+    const set = new Set();
+    const walk = (v, d) => {
+      if (!v || d > 4) return;
+      if (v.isObject3D) { set.add(v); return; }
+      if (Array.isArray(v)) v.forEach((x) => walk(x, d + 1));
+      else if (typeof v === 'object') Object.values(v).forEach((x) => walk(x, d + 1));
+    };
+    walk(parts, 0);
+    return set;
+  }
+  // モデルの中の ライトを はずす（光の計算が へって 軽くなる）
+  function dropLights(model) {
+    const ls = [];
+    model.traverse((o) => { if (o.isLight) ls.push(o); });
+    ls.forEach((l) => l.parent.remove(l));
+  }
+  function optimizeModel(model, exercise, reset) {
+    dropLights(model);
+    const dyn = findDynamic(model, exercise);
+    if (reset) reset();
+    model.userData.update(1000);
+    return mergeMeshes(model, { dynamic: dyn, skip: partRefs(model.userData.parts) });
+  }
   // ================= 主人公 =================
   const hero = Models.skater();
   hero.userData.mode = 'game';
+  optimizeModel(hero, (i) => {
+    const ip = hero.userData.input;
+    ip.speed = (i % 20) / 20; ip.strafe = Math.sin(i * 0.7); ip.air = i % 30 > 15; ip.boost = i % 10 > 5 ? 1 : 0;
+    if (i === 5 || i === 40) hero.userData.slash();
+    hero.userData.update(i * 0.05);
+  }, () => { Object.assign(hero.userData.input, { speed: 0, strafe: 0, air: false, boost: 0 }); });
   scene.add(hero);
   castAll(hero);
   const blob = (r) => { const m = new T.Mesh(new T.CircleGeometry(r, 20), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
@@ -1048,6 +1168,7 @@
         addHit(b, pt.body, [0, 0.3, 0.95], 0.2, true);   // じゃくてん：あたま
         b.pose = { up: 0, thrust: 0, spin: 0 };
       },
+      exercise(b, i) { b.model.userData.update(i * 0.06); },
       move(b, dt) {
         faceTo(b, P.pos.x, P.pos.z, 1.6, dt);
         b.moving = keepRange(b, dt, 7, 13, 4.5);
@@ -1139,6 +1260,8 @@
         b.waist = 0;
         b.pose = { raise: 0, spread: 0, slam: 0 };
       },
+      exercise(b, i) { const ip = b.model.userData.input; ip.move = Math.sin(i * 0.3); ip.turn = Math.cos(i * 0.4); ip.waist = Math.sin(i * 0.2); ip.grab = (i % 20) / 20; b.model.userData.update(i * 0.06); },
+      reset(b) { Object.assign(b.model.userData.input, { move: 0, turn: 0, waist: 0, grab: 0 }); },
       move(b, dt) {
         const turn = faceTo(b, P.pos.x, P.pos.z, b.rage ? 0.9 : 0.7, dt);
         b.moving = turn > 0.5 ? 0.3 : keepRange(b, dt, 8, 14, 5);
@@ -1219,10 +1342,33 @@
         addHit(b, pt.fly, [0, 0, -0.6], 1.9);
         if (pt.neck.length) addHit(b, pt.neck[Math.floor(pt.neck.length / 2)], [0, 0, 0], 0.8);
         if (pt.tail.length > 2) { addHit(b, pt.tail[1], [0, 0, 0], 0.9); addHit(b, pt.tail[Math.min(4, pt.tail.length - 1)], [0, 0, 0], 0.7); }
-        addHit(b, pt.head, [0, 0.2, 0.3], 0.5, true);   // じゃくてん：あたま
         b.alt = 0; b.altWant = 0;
         b.baseY = null;
         b.walk = 0;
+      },
+      exercise(b, i) { const ud = b.model.userData; if (i === 3) ud.act('breath'); ud.flap = 1 + (i % 3) * 0.5; ud.update(i * 0.06); },
+      reset(b) { b.model.userData.flap = 1; },
+      // じゃくてん：せなか（つばさの つけね）の 氷の結晶
+      afterOpt(b) {
+        const pt = b.pt;
+        b.model.updateMatrixWorld(true);
+        const o = pt.fly.localToWorld(new V3(0, 0, -1.3));
+        const rc = new T.Raycaster(new V3(o.x, o.y + 40, o.z), new V3(0, -1, 0));
+        const hit = rc.intersectObject(pt.fly, true).find((h) => h.object.isMesh);
+        const top = hit ? hit.point : o.clone().add(new V3(0, b.S, 0));
+        const local = pt.fly.worldToLocal(top.clone());
+        const cm = new T.MeshStandardMaterial({ color: 0xbff4ff, emissive: 0x2a9ad0, emissiveIntensity: 0.6, flatShading: true, roughness: 0.1, metalness: 0.2 });
+        const crys = new T.Group();
+        crys.position.copy(local);
+        [[0, 0.32, 0, 0.3, 1.9], [0.16, 0.2, 0.08, 0.18, 1.6], [-0.15, 0.18, -0.06, 0.17, 1.5], [0.02, 0.16, -0.2, 0.15, 1.4]].forEach(([x, y, z, r, sy], i) => {
+          const m = new T.Mesh(new T.OctahedronGeometry(r, 0), cm);
+          m.scale.y = sy; m.position.set(x, y, z); m.rotation.set(i * 0.3, i, (i - 1.5) * 0.35);
+          m.castShadow = true;
+          crys.add(m);
+        });
+        crys.scale.setScalar(1.7);
+        pt.fly.add(crys);
+        addHit(b, crys, [0, 0.3, 0], 0.4, true);
       },
       move(b, dt) {
         faceTo(b, P.pos.x, P.pos.z, 1.8, dt);
@@ -1250,9 +1396,10 @@
             L.hip.rotation.z = L.s * 0.08;
           });
           pt.wings.forEach(({ pv, s: sg }) => {
-            pv.rotation.z = lerp(pv.rotation.z, sg * (0.75 + 0.06 * Math.sin(G.clock * 1.5)), st);
-            pv.rotation.y = lerp(pv.rotation.y, sg * 0.55, st);
-            pv.rotation.x = lerp(pv.rotation.x, -0.3, st);
+            // たたんで 横に ねかせる（せなかの 結晶が 見えるように）
+            pv.rotation.z = lerp(pv.rotation.z, sg * (0.12 + 0.05 * Math.sin(G.clock * 1.5)), st);
+            pv.rotation.y = lerp(pv.rotation.y, sg * 0.95, st);
+            pv.rotation.x = lerp(pv.rotation.x, -0.1, st);
           });
         }
         // 足のうらが 地面に つく高さを はじめに しらべる
@@ -1402,6 +1549,8 @@
     const def = BOSSES[key];
     const b = { key, def, hits: [], pos: new V3(0, 0, -20), yaw: 0, hp: def.hp, max: def.hp, atk: null, cool: 2.2, strongCd: 2, rage: false, dead: false, deadT: 0, flash: 0, spd: 1, inv: 0 };
     def.build(b);
+    if (def.exercise) optimizeModel(b.model, (i) => def.exercise(b, i), () => def.reset && def.reset(b));
+    if (def.afterOpt) def.afterOpt(b);
     b.mats = prepFlash(b.model);
     scene.add(b.model);
     castAll(b.model);
@@ -1709,8 +1858,9 @@
       P.ammo--;
       P.bazCd = 0.5;
       const mz = hero.userData.parts.muzzle.getWorldPosition(new V3());
-      // からだの まん中を ねらう（じゃくてんには 自動では とばない）
-      const aim = boss ? bodyHit(boss).w.clone().add(new V3(rnd(-0.8, 0.8), rnd(-0.6, 0.6), rnd(-0.8, 0.8))) : mz.clone().add(new V3(0, 0, -10));
+      // からだの まん中を ねらって、じゃくてんの ほうへ すこし（WEAK_PULL）よせる
+      let aim = mz.clone().add(new V3(0, 0, -10));
+      if (boss) { aim = bodyHit(boss).w.clone(); const wk = weakHit(boss); if (wk) aim.lerp(wk.w, WEAK_PULL); aim.add(new V3(rnd(-0.7, 0.7), rnd(-0.5, 0.5), rnd(-0.7, 0.7))); }
       const v = aim.sub(mz).normalize().multiplyScalar(42);
       spawnProj({ pos: mz, vel: v, r: 0.35, dmg: 18, life: 2, kind: 'shell' });
       flash(mz, 0xffc070, 2.2, 0.12);
@@ -1719,27 +1869,34 @@
       P.vel.addScaledVector(v.clone().normalize(), -3);
     }
   }
-  // かぶとわりの ねらい：ちかければ じゃくてん、なければ いちばん ちかい ところ
+  // かぶとわりの ねらい：目の前の いちばん ちかい ところ → じゃくてんの ほうへ すこし（WEAK_PULL）
+  const WEAK_PULL = 0.35;
   function kabTarget() {
     if (!boss || boss.dead) return null;
-    const wk = weakHit(boss);
     const dxz = (h) => Math.hypot(h.w.x - P.pos.x, h.w.z - P.pos.z);
-    if (wk && dxz(wk) < 14) return wk;
     let best = null, bd = 1e9;
-    boss.hits.forEach((h) => { const d = dxz(h); if (d < bd) { bd = d; best = h; } });
-    return bd < 13 ? best : null;
+    boss.hits.forEach((h) => { if (h.weak) return; const d = dxz(h); if (d < bd) { bd = d; best = h; } });
+    if (!best || bd > 13) return null;
+    return { near: best, weak: weakHit(boss) };
+  }
+  const kabP = new V3();
+  function kabPoint() {
+    const t = P.kabTgt;
+    kabP.copy(t.near.w);
+    if (t.weak) kabP.lerp(t.weak.w, WEAK_PULL);
+    return kabP;
   }
   function kabHome(dt, rate) {
-    const h = P.kabTgt;
-    if (!h) return;
+    if (!P.kabTgt) return;
+    const w = kabPoint();
     const k = 1 - Math.exp(-rate * dt);
-    P.pos.x += (h.w.x - P.pos.x) * k;
-    P.pos.z += (h.w.z - P.pos.z) * k;
+    P.pos.x += (w.x - P.pos.x) * k;
+    P.pos.z += (w.z - P.pos.z) * k;
   }
   function startPlunge() {
     P.kabTgt = kabTarget();
     // ねらいより 低いときは すこし 上へ
-    if (P.kabTgt && P.pos.y < P.kabTgt.w.y + 1) P.vel.y = 9;
+    if (P.kabTgt && P.pos.y < kabPoint().y + 1) P.vel.y = 9;
     P.plunge = 'charge'; P.plungeT = 0.28; P.flying = false; P.plungeHit = false; P.atkHoldT = -99;
     P.dashInv = Math.max(P.dashInv, 0.9);   // てんめつ させずに むてき
     P.kabT = 1.6;
@@ -2078,7 +2235,9 @@
     }
   }
   function frame(now) {
-    let dt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = (now - last) / 1000;
+    if (rawDt > 0 && rawDt < 0.2 && G.mode === 'play') autoQuality(rawDt);
+    let dt = Math.min(0.05, rawDt);
     last = now;
     if (G.mode === 'paused') { renderer.render(scene, camera); return; }
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on'); }
@@ -2120,13 +2279,17 @@
     if (arena) arena.userData.anim.forEach((f) => f(sdt));
     sky.position.copy(camera.position);
     sunFollow(P.pos.x, P.pos.z);
+    // 位置が こわれたら（NaN）もとに もどす
+    if (!isFinite(P.pos.x + P.pos.y + P.pos.z)) { P.pos.set(0, 0, 14); P.vel.set(0, 0, 0); P.plunge = false; }
+    if (P.vel && !isFinite(P.vel.x + P.vel.y + P.vel.z)) P.vel.set(0, 0, 0);
+    if (boss && !isFinite(boss.pos.x + boss.pos.z + boss.yaw)) { boss.pos.set(0, 0, -16); boss.yaw = 0; }
     // カメラが こわれたら（NaN）もとに もどす
     if (!isFinite(camera.position.x + camera.position.y + camera.position.z)) { camPos.set(P.pos.x, 8, P.pos.z + 14); camLook.copy(P.pos); camera.position.copy(camPos); camera.lookAt(P.pos); }
     renderer.render(scene, camera);
   }
 
   // テスト用
-  window.__G = { G, P, get boss() { return boss; }, startStage, inp, hurtPlayer, hitBoss, doContinue };
+  window.__G = { G, P, hero, renderer, camera, scene, get boss() { return boss; }, startStage, inp, hurtPlayer, hitBoss, doContinue };
 
   resize();
   toTitle();

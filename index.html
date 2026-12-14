@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>かぶとわり！ローラー戦士</title>
-<meta name="claude:search" content="「かぶとわり！ローラー戦士」は、ローラースケートの戦士を操作して、巨大なザリガニ、キャタピラロボ、氷のドラゴンと戦う3Dアクションゲームの試作。左のスティックで移動、ジャンプとアタックのボタンで戦い、ソード・バズーカ・かぶとわりで弱点をねらう。ボス戦アクション、iPad向けのタッチ操作ゲーム。">
+<title>デカい敵をたおせ！</title>
+<meta name="claude:search" content="「デカい敵をたおせ！」は、ローラースケートの戦士を操作して、巨大なザリガニ、キャタピラロボ、氷のドラゴンと戦う3Dアクションゲームの試作。左のスティックで移動、ジャンプとアタックのボタンで戦い、ソード・バズーカ・かぶとわりで弱点をねらう。ボス戦アクション、iPad向けのタッチ操作ゲーム。">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/biz-udpgothic@5.0.12/700.css">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -86,6 +86,7 @@
   .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 14, 24, .72); z-index: 10; padding: 16px; }
   .panel { background: linear-gradient(#1f3247, #142233); border: 3px solid #6ad0ff; border-radius: 20px; padding: 20px 26px; text-align: center; max-width: 760px; width: 100%; max-height: 100%; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
   h1 { margin: 0 0 4px; font-size: clamp(26px, 5vw, 48px); color: #ffd35c; text-shadow: 0 4px 0 #8a3b10; }
+  h1 rt { font-size: .32em; color: #fff; text-shadow: none; }
   h2 { margin: 4px 0 12px; font-size: clamp(22px, 4vw, 36px); }
   .sub { font-size: 15px; opacity: .85; margin-bottom: 12px; }
   .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
@@ -132,8 +133,8 @@
 
 <div id="title" class="screen">
   <div class="panel">
-    <h1>かぶとわり！<br>ローラー戦士</h1>
-    <div class="sub">きょだいボスバトル（しさくばん）</div>
+    <h1>デカい<ruby>敵<rt>てき</rt></ruby>を<br>たおせ！</h1>
+    <div class="sub">ローラー戦士の きょだいボスバトル（しさくばん）</div>
     <div class="row"><button class="ui big" id="bStart">スタート</button></div>
     <div class="row">
       <button class="ui stagebtn" data-stage="0">れんしゅう<small>そうさを おぼえる</small></button>
@@ -185,6 +186,6 @@
 <script src="models/skater-hero.js?v=1"></script>
 <script src="models/tank-bot.js?v=2"></script>
 <script src="models/ice-dragon.js?v=1"></script>
-<script src="game.js?v=2"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>
