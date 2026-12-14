@@ -1351,18 +1351,14 @@
       // じゃくてん：せなかの まんなか（かたの すこし うしろ）から つき出る 大きな 氷のツノ
       afterOpt(b) {
         const pt = b.pt;
-        b.model.updateMatrixWorld(true);
-        const o = pt.fly.localToWorld(new V3(0, 0, 0.3));
-        const rc = new T.Raycaster(new V3(o.x, o.y + 40, o.z), new V3(0, -1, 0));
-        const hit = rc.intersectObject(pt.fly, true).find((h) => h.object.isMesh);
-        const top = hit ? hit.point : o.clone().add(new V3(0, b.S * 0.7, 0));
-        const local = pt.fly.worldToLocal(top.clone());
+        // 胴の 表面（せなかの トゲの 先ではなく 胴そのもの）に つける
+        const local = new V3(0, 0.6, 0.3);
         const cm = new T.MeshStandardMaterial({ color: 0xbff4ff, emissive: 0x2a9ad0, emissiveIntensity: 0.6, flatShading: true, roughness: 0.1, metalness: 0.2 });
         const crys = new T.Group();
         crys.position.copy(local);
         // 根もとが 太く 体に うまった 円すい（せなかの トゲと 同じ むき）
         // [x, y, z, 根もとの太さ, 長さ, 前後のかたむき, 左右のかたむき]
-        [[0, -0.12, 0, 0.26, 1.15, -0.5, 0], [0.24, -0.1, 0.12, 0.12, 0.55, -0.55, -0.5], [-0.24, -0.1, 0.12, 0.12, 0.55, -0.55, 0.5]].forEach(([x, y, z, r, h, rx, rz]) => {
+        [[0, -0.12, 0, 0.3, 1.55, -0.45, 0], [0.24, -0.1, 0.12, 0.12, 0.55, -0.55, -0.5], [-0.24, -0.1, 0.12, 0.12, 0.55, -0.55, 0.5]].forEach(([x, y, z, r, h, rx, rz]) => {
           const g = new T.ConeGeometry(r, h, 5, 1);
           g.translate(0, h / 2, 0);
           const m = new T.Mesh(g, cm);
@@ -1371,7 +1367,7 @@
           crys.add(m);
         });
         pt.fly.add(crys);
-        addHit(b, crys, [0, 0.4, -0.2], 0.45, true);
+        addHit(b, crys, [0, 0.55, -0.25], 0.5, true);
       },
       move(b, dt) {
         faceTo(b, P.pos.x, P.pos.z, 1.8, dt);
