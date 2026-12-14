@@ -1360,15 +1360,18 @@
         const cm = new T.MeshStandardMaterial({ color: 0xbff4ff, emissive: 0x2a9ad0, emissiveIntensity: 0.6, flatShading: true, roughness: 0.1, metalness: 0.2 });
         const crys = new T.Group();
         crys.position.copy(local);
-        // [x, y, z, 太さ, 長さ（たて倍率）, 前後のかたむき, 左右のかたむき]
-        [[0, 0.62, 0, 0.27, 3.4, -0.3, 0], [0.26, 0.18, 0.02, 0.15, 2.4, -0.2, -0.45], [-0.26, 0.18, 0.02, 0.15, 2.4, -0.2, 0.45], [0, 0.14, 0.24, 0.14, 2.0, 0.1, 0]].forEach(([x, y, z, r, sy, rx, rz]) => {
-          const m = new T.Mesh(new T.OctahedronGeometry(r, 0), cm);
-          m.scale.y = sy; m.position.set(x, y, z); m.rotation.set(rx, 0.4, rz);
+        // 根もとが 太く 体に うまった 円すい（せなかの トゲと 同じ むき）
+        // [x, y, z, 根もとの太さ, 長さ, 前後のかたむき, 左右のかたむき]
+        [[0, -0.12, 0, 0.26, 1.15, -0.5, 0], [0.24, -0.1, 0.12, 0.12, 0.55, -0.55, -0.5], [-0.24, -0.1, 0.12, 0.12, 0.55, -0.55, 0.5]].forEach(([x, y, z, r, h, rx, rz]) => {
+          const g = new T.ConeGeometry(r, h, 5, 1);
+          g.translate(0, h / 2, 0);
+          const m = new T.Mesh(g, cm);
+          m.position.set(x, y, z); m.rotation.set(rx, 0, rz);
           m.castShadow = true;
           crys.add(m);
         });
         pt.fly.add(crys);
-        addHit(b, crys, [0, 0.75, -0.1], 0.6, true);
+        addHit(b, crys, [0, 0.4, -0.2], 0.45, true);
       },
       move(b, dt) {
         faceTo(b, P.pos.x, P.pos.z, 1.8, dt);
