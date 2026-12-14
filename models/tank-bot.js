@@ -371,7 +371,7 @@
     g.userData.mode = 'demo';
     g.userData.input = input;
     g.userData.speed = SPEED;
-    g.userData.parts = { body, under, waist, chest, head, armL, armR, clawL: armL.tip, clawR: armR.tip, tracks };
+    g.userData.parts = { body, under, waist, chest, head, armL, armR, clawL: armL.tip, clawR: armR.tip, tracks, eng };
     g.userData.view = { dist: 10.5, target: [0, 1.6, 0], title: 'キャタピラロボ', groundY: 0, dir: [0.75, 0.35, 0.8] };
     g.userData.actions = [['go', 'すすむ'], ['spin', 'その場で回る'], ['back', 'さがる'], ['grab', 'つかむ']];
     g.userData.act = (name) => { g.userData.mode = 'demo'; demoAct = name; demoT0 = null; };
