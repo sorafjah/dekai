@@ -12,8 +12,14 @@
 
   // ================= 描画の準備 =================
   const canvas = $('c');
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  // がしつ：スマホは さいしょから「かるい」。タイトルで きりかえられる
+  const IS_PHONE = Math.min(screen.width, screen.height) < 600;
+  let QUALITY = IS_PHONE ? 'low' : 'high';
+  try { QUALITY = localStorage.getItem('dekai_q') || QUALITY; } catch (_) { /* なし */ }
+  const LOW = QUALITY === 'low';
+  const PR_MAX = LOW ? 1.25 : 1.5;
+  const renderer = new T.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_MAX));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
@@ -23,7 +29,7 @@
   const sun = new T.DirectionalLight(0xffffff, 0.85);
   sun.position.set(25, 45, 18);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(LOW ? 512 : 1024, LOW ? 512 : 1024);
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
@@ -50,7 +56,7 @@
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showErr('がめんの じゅんびが とぎれました（iPadの メモリ不足かも）。ページを よみこみなおしてください'); }, false);
   canvas.addEventListener('webglcontextrestored', () => { const el = document.getElementById('errBox'); if (el) el.remove(); }, false);
   // おもいときは 自動で 画面の こまかさを 下げる
-  let prNow = Math.min(window.devicePixelRatio || 1, 1.5), slowSum = 0, slowN = 0;
+  let prNow = Math.min(window.devicePixelRatio || 1, PR_MAX), slowSum = 0, slowN = 0;
   function autoQuality(dt) {
     slowSum += dt; slowN++;
     if (slowN >= 90) {
@@ -617,6 +623,7 @@
     const inside = (r0, r1) => { const a = rnd(0, 6.28), r = rnd(r0, r1); return [Math.cos(a) * r, Math.sin(a) * r]; };
     // ただよう もや・ゆき（板を カメラに向ける）
     function mists(n, color, op, size, y0, y1, speed) {
+      if (LOW) { n = Math.ceil(n / 3); op *= 1.4; }   // かるい：大きな きりは へらす（重ねて 描くと 重い）
       for (let i = 0; i < n; i++) {
         const sp = new T.Sprite(new T.SpriteMaterial({ map: GLOW, color, transparent: true, opacity: op, depthWrite: false, fog: true }));
         const [x, z] = inside(0, 60);
@@ -640,9 +647,9 @@
 
   // ================= 軽くする：うごかない パーツを まとめる =================
   // iPadは「パーツの数（描く回数）」が多いと 重くなる。三角形の数より こちらが きく。
-  function matKey(m) {
+  function matKey(m, noColor) {
     const c = (x) => (x ? x.getHexString() : '-');
-    return [m.type, c(m.color), c(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.side, m.transparent, m.opacity, m.map ? m.map.uuid : '-', m.depthWrite, m.blending].join('|');
+    return [m.type, noColor ? '*' : c(m.color), c(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.side, m.transparent, m.opacity, m.map ? m.map.uuid : '-', m.depthWrite, m.blending].join('|');
   }
   const mInv = new T.Matrix4(), mRel = new T.Matrix4();
   function mergeMeshes(root, opt) {
@@ -660,13 +667,32 @@
       if (Object.keys(g.attributes).some((a) => !['position', 'normal', 'uv', 'color'].includes(a))) return;
       if (!g.attributes.position || !g.attributes.normal) return;
       const par = opt.flatten ? root : o.parent;
-      const key = par.uuid + '#' + attrs + '#' + matKey(o.material);
-      if (!groups.has(key)) groups.set(key, { par, attrs: attrs.split(','), list: [] });
+      // bake：色ちがいの パーツも 色を 頂点に うつして 1つに まとめる（描く回数が へる）
+      const bake = opt.bake && !o.material.map && o.material.color && !o.material.vertexColors;
+      const key = par.uuid + '#' + attrs + '#' + (bake ? 'B|' + matKey(o.material, true) : matKey(o.material));
+      if (!groups.has(key)) groups.set(key, { par, attrs: attrs.split(','), list: [], bake });
       groups.get(key).list.push(o);
     });
     let saved = 0;
-    groups.forEach(({ par, attrs, list }) => {
+    groups.forEach(({ par, attrs, list, bake }) => {
       if (list.length < 2) return;
+      if (bake) {
+        // 色を 頂点カラーに うつす
+        const cols = new Set(list.map((o) => o.material.color.getHex()));
+        if (cols.size > 1 || attrs.includes('color')) {
+          if (!attrs.includes('color')) attrs = attrs.concat('color');
+          list.forEach((o) => {
+            const g0 = o.geometry, n = g0.attributes.position.count, col = o.material.color;
+            const old = g0.attributes.color, arr = new Float32Array(n * 3);
+            for (let k = 0; k < n; k++) {
+              arr[k * 3] = col.r * (old ? old.getX(k) : 1); arr[k * 3 + 1] = col.g * (old ? old.getY(k) : 1); arr[k * 3 + 2] = col.b * (old ? old.getZ(k) : 1);
+            }
+            o.geometry = g0.clone(); o.geometry.setAttribute('color', new T.BufferAttribute(arr, 3));
+          });
+          const mat = list[0].material.clone(); mat.vertexColors = true; mat.color.set(0xffffff);
+          list.forEach((o) => { o.material = mat; });
+        }
+      }
       mInv.copy(par.matrixWorld).invert();
       const parts2 = list.map((o) => {
         let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
@@ -736,7 +762,7 @@
     const dyn = findDynamic(model, exercise);
     if (reset) reset();
     model.userData.update(1000);
-    return mergeMeshes(model, { dynamic: dyn, skip: partRefs(model.userData.parts) });
+    return mergeMeshes(model, { dynamic: dyn, skip: partRefs(model.userData.parts), bake: true });
   }
   // ================= 主人公 =================
   const hero = Models.skater();
@@ -1758,6 +1784,11 @@
   const setDiff = (d) => { G.diff = d; $('dEasy').classList.toggle('sel', d === 'easy'); $('dNormal').classList.toggle('sel', d === 'normal'); };
   $('dEasy').onclick = () => setDiff('easy');
   $('dNormal').onclick = () => setDiff('normal');
+  $('bQual').textContent = 'がしつ：' + (LOW ? 'かるい' : 'きれい');
+  $('bQual').onclick = () => {
+    try { localStorage.setItem('dekai_q', LOW ? 'high' : 'low'); } catch (_) { /* なし */ }
+    location.reload();
+  };
   $('bSound').onclick = () => { G.sound = !G.sound; $('bSound').textContent = 'おと：' + (G.sound ? 'あり' : 'なし'); if (G.sound) SFX.ok(); };
 
   // ================= HUD =================
@@ -1793,6 +1824,26 @@
   // ================= メインループ =================
   let last = performance.now();
   let errCount = 0;
+  // こわれた パーツ（数が NaN に なった もの）を ひとつ前の 正しい 形に もどす
+  const guardInfo = {};
+  function guardModel(root, label) {
+    let g = root.userData._guard;
+    if (!g) {
+      const objs = []; root.traverse((o) => objs.push(o));
+      g = root.userData._guard = { objs, buf: new Float32Array(objs.length * 10) };
+    }
+    const { objs, buf } = g;
+    for (let i = 0; i < objs.length; i++) {
+      const o = objs[i], p = o.position, q = o.quaternion, sc = o.scale, b = i * 10;
+      if (isFinite(p.x + p.y + p.z + q.x + q.y + q.z + q.w + sc.x + sc.y + sc.z)) {
+        buf[b] = p.x; buf[b + 1] = p.y; buf[b + 2] = p.z; buf[b + 3] = q.x; buf[b + 4] = q.y; buf[b + 5] = q.z; buf[b + 6] = q.w; buf[b + 7] = sc.x; buf[b + 8] = sc.y; buf[b + 9] = sc.z;
+      } else {
+        p.set(buf[b], buf[b + 1], buf[b + 2]); q.set(buf[b + 3], buf[b + 4], buf[b + 5], buf[b + 6] || 1); sc.set(buf[b + 7] || 1, buf[b + 8] || 1, buf[b + 9] || 1);
+        guardInfo[label] = (guardInfo[label] || 0) + 1;
+        if (guardInfo[label] === 1) showErr('パーツを なおしました（' + label + '・' + (o.name || o.type) + '）');
+      }
+    }
+  }
   function loop(now) {
     requestAnimationFrame(loop);
     try { frame(now); } catch (e) {
@@ -1853,6 +1904,8 @@
     if (P.vel && !isFinite(P.vel.x + P.vel.y + P.vel.z)) P.vel.set(0, 0, 0);
     if (boss && !isFinite(boss.pos.x + boss.pos.z + boss.yaw)) { boss.pos.set(0, 0, -16); boss.yaw = 0; }
     // カメラが こわれたら（NaN）もとに もどす
+    guardModel(hero, 'じぶん');
+    if (boss) guardModel(boss.model, 'ボス');
     if (!isFinite(camera.position.x + camera.position.y + camera.position.z)) { camPos.set(P.pos.x, 8, P.pos.z + 14); camLook.copy(P.pos); camera.position.copy(camPos); camera.lookAt(P.pos); }
     renderer.render(scene, camera);
   }
@@ -1861,7 +1914,7 @@
   window.DK = {
     T, V3, clamp, lerp, rnd, G, P, SFX, tone, noise, sweep, ring, burst, flash, shockRing, banner, popup, M, getTex, GLOW, ARENA_R,
     addHit, faceTo, fwd, keepRange, angTo, inShape, makeTele, killTele, teleProgress, hurtPlayer, hitBoss, weakHit, bodyHit, hitFx,
-    spawnProj, spawnMissile, spawnIcicle, explodeAt, camera, scene, easy, disposeTree,
+    spawnProj, spawnMissile, spawnIcicle, explodeAt, camera, scene, easy, disposeTree, LOW,
     get boss() { return boss; },
     get gim() { return gim; },
     defineStage(key, def) { THEMES[key] = def; BOSSES[def.bossKey] = def.boss; },
