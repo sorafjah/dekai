@@ -105,6 +105,7 @@
   .stagebtn small { font-size: 13px; opacity: .9; }
   /* ステージの 4つは いつも 横ならび */
   .row.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .row.stages .ui, #bossName { white-space: nowrap; }
   .row.stages .ui { min-width: 0; padding: 6px 4px; font-size: clamp(14px, 2.3vw, 20px); line-height: 1.25; justify-content: center; }
   .row.stages .ui small { font-size: clamp(11px, 1.7vw, 13px); }
   .row.stages ruby { ruby-position: over; } .row.stages rt { font-size: .5em; line-height: 1; }
@@ -151,10 +152,10 @@
     <h1>デカい<ruby>敵<rt>てき</rt></ruby>を<br>たおせ！</h1>
     <div class="row"><button class="ui big" id="bStart">スタート</button></div>
     <div class="row stages">
-      <button class="ui stagebtn" data-stage="0">れんしゅう<small>そうさを おぼえる</small></button>
-      <button class="ui stagebtn" data-stage="1">1. ザリガニ<small>ぬま</small></button>
-      <button class="ui stagebtn" data-stage="2">2. <ruby>巨大<rt>きょだい</rt></ruby>メカ<small>こうじょう</small></button>
-      <button class="ui stagebtn" data-stage="3">3. <ruby>氷<rt>こおり</rt></ruby>のドラゴン<small><ruby>氷<rt>こおり</rt></ruby>の<ruby>谷間<rt>たにま</rt></ruby></small></button>
+      <button class="ui stagebtn" data-stage="0"><span class="nm">れんしゅう</span><small>そうさを おぼえる</small></button>
+      <button class="ui stagebtn" data-stage="1"><span class="nm">1. ザリガニ</span><small>ぬま</small></button>
+      <button class="ui stagebtn" data-stage="2"><span class="nm">2. <ruby>巨大<rt>きょだい</rt></ruby>メカ</span><small>こうじょう</small></button>
+      <button class="ui stagebtn" data-stage="3"><span class="nm">3. <ruby>氷<rt>こおり</rt></ruby>のドラゴン</span><small><ruby>氷<rt>こおり</rt></ruby>の<ruby>谷間<rt>たにま</rt></ruby></small></button>
     </div>
     <div class="row opts">
       <button class="ui" id="dEasy">やさしい</button>
@@ -198,9 +199,9 @@
 <div id="loading">よみこみちゅう…</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script>window.DK_VER = 9;</script>
-<script src="models/skater-hero.js?v=9"></script>
-<script src="bgm.js?v=9"></script>
-<script src="core.js?v=9"></script>
+<script>window.DK_VER = 10;</script>
+<script src="models/skater-hero.js?v=10"></script>
+<script src="bgm.js?v=10"></script>
+<script src="core.js?v=10"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(60, 1, 0.1, 500);
+  const camera = new T.PerspectiveCamera(60, 1, 0.4, 400);
   const hemi = new T.HemisphereLight(0xffffff, 0x4a5868, 0.95);
   scene.add(hemi);
   const sun = new T.DirectionalLight(0xffffff, 0.85);
@@ -1254,10 +1254,11 @@
       if (P.pos.y < 0) { P.pos.y = 0; P.vel.y = 0; }
       ud.input.speed = 0; ud.input.strafe = 0; ud.input.boost = 0; ud.input.air = false;
       placeHero();
+      hero.position.y += 0.9 * Math.min(1, P.downT * 4);   // たおれた 体が 地面に めりこまない
       ud.update(G.clock);
       return;
     }
-    hero.rotation.x = 0;
+    hero.rotation.x = 0; hero.rotation.z = 0; hero.scale.setScalar(1);
 
     // 移動方向（カメラから見て）
     mv.set(0, 0, 0).addScaledVector(fV, iy).addScaledVector(rV, ix);
