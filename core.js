@@ -43,18 +43,26 @@
   function castAll(obj) { obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; } }); }
 
   // 3Dが出ないときに 原因が わかるように 画面に出す
+  let errTimer = 0;
   function showErr(msg) {
     let el = document.getElementById('errBox');
     if (!el) {
       el = document.createElement('div'); el.id = 'errBox';
-      el.style.cssText = 'position:fixed;left:8px;bottom:8px;max-width:70vw;background:rgba(120,0,0,.85);color:#fff;font:12px sans-serif;padding:6px 8px;border-radius:6px;z-index:99;pointer-events:none';
+      el.style.cssText = 'position:fixed;left:8px;bottom:8px;max-width:70vw;background:rgba(120,0,0,.85);color:#fff;font:12px sans-serif;padding:6px 8px;border-radius:6px;z-index:99;pointer-events:none;transition:opacity .5s';
       document.body.appendChild(el);
     }
+    el.style.opacity = '1';
     el.textContent = 'エラー: ' + msg;
+    // 4びょうで すうっと きえる（あたらしい エラーが きたら また 4びょう）
+    clearTimeout(errTimer);
+    errTimer = setTimeout(() => {
+      el.style.opacity = '0';
+      errTimer = setTimeout(() => { if (el.parentNode) el.remove(); }, 600);
+    }, 4000);
   }
   window.addEventListener('error', (e) => showErr(e.message || String(e)));
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showErr('がめんの じゅんびが とぎれました（iPadの メモリ不足かも）。ページを よみこみなおしてください'); }, false);
-  canvas.addEventListener('webglcontextrestored', () => { const el = document.getElementById('errBox'); if (el) el.remove(); }, false);
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(errTimer); const el = document.getElementById('errBox'); if (el) el.remove(); }, false);
   // おもいときは 自動で 画面の こまかさを 下げる
   let prNow = Math.min(window.devicePixelRatio || 1, PR_MAX), slowSum = 0, slowN = 0;
   function autoQuality(dt) {
@@ -79,10 +87,11 @@
 
   // ================= ゲームの状態 =================
   const G = {
-    mode: 'title', stage: 0, story: false, diff: 'normal', sound: true,
+    mode: 'title', stage: 0, story: false, diff: 'normal', sound: true, bgm: true,
     score: 0, stageScore: 0, time: 0, continues: 0, clock: 0,
     hitstop: 0, slow: 1, slowT: 0, shake: 0, paused: false,
   };
+  try { if (localStorage.getItem('dekai_bgm') === '0') G.bgm = false; } catch (_) { /* なし */ }
   const easy = () => G.diff === 'easy';
 
   // ================= 音（シンセで鳴らす） =================
@@ -93,6 +102,7 @@
     if (AC.state === 'suspended') AC.resume();
     return AC;
   }
+  const BGM = makeBGM({ ctx: audio, G, ver: window.DK_VER });
   function tone(freq, dur, type, vol, slide) {
     const a = audio(); if (!a) return;
     const o = a.createOscillator(), g = a.createGain();
@@ -1181,7 +1191,7 @@
     b.atk = A;
     if (a.start) a.start(b, A);
     if (A.shape) A.tele = makeTele(A.shape, a.strong);
-    if (a.strong) { banner('あぶない！<small>' + a.name + '</small>', A.wind, true); SFX.warn(); b.strongCd = 3; }
+    if (a.strong) { banner('あぶない！<small>' + (a.label || a.name) + '</small>', A.wind, true); SFX.warn(); b.strongCd = 3; }
     else b.strongCd--;
   }
   function runAttack(b, dt) {
@@ -1599,7 +1609,7 @@
     { key: 'dummy', theme: 'practice', title: 'れんしゅう' },
     { key: 'cray', theme: 'swamp', title: 'ステージ1　ぬま' },
     { key: 'tank', theme: 'factory', title: 'ステージ2　こうじょう' },
-    { key: 'dragon', theme: 'ice', title: 'ステージ3　こおりの たにま' },
+    { key: 'dragon', theme: 'ice', title: 'ステージ3　<ruby>氷<rt>こおり</rt></ruby>の<ruby>谷間<rt>たにま</rt></ruby>' },
   ];
   // ステージの ファイルと モデルは 遊ぶときに はじめて よみこむ
   const STAGE_FILES = {
@@ -1627,6 +1637,7 @@
   let loadingNow = false;
   function startStage(i) {
     if (loadingNow) return;
+    audio();   // 音は ボタンを おした ときに 使えるように しておく（iPhoneの きまり）
     const st = STAGES[i];
     if (THEMES[st.theme]) { startStageNow(i); return; }
     loadingNow = true;
@@ -1648,7 +1659,7 @@
     P.hp = P.max; P.boost = 100; P.down = false; P.plunge = false; P.flying = false; P.invuln = 0;
     hero.rotation.x = 0; hero.visible = true;
     G.time = 0; G.stageScore = 0; G.continues = 0; G.slow = 1;
-    $('bossName').textContent = boss.def.name;
+    $('bossName').innerHTML = boss.def.nameHtml || boss.def.name;
     $('bossBar').classList.remove('rage');
     $('bossBox').classList.toggle('hide', !!boss.practice);
     tutState = {};
@@ -1694,7 +1705,7 @@
       if (G.continues === 0 && G.time <= par && hpR >= 0.5) rank = 'S';
       else if (G.continues === 0 && (G.time <= par * 1.6 || hpR >= 0.4)) rank = 'A';
       const last = G.stage === 3;
-      el.innerHTML = `<h2>${boss.def.name} を たおした！</h2>
+      el.innerHTML = `<h2>${boss.def.nameHtml || boss.def.name} を たおした！</h2>
         <div class="rank">${rank}</div>
         <div class="res">タイム ${fmtTime(G.time)}　のこり たいりょく ${Math.round(hpR * 100)}%<br>
         こうげき ${G.stageScore}　＋ タイム ${timeBonus}　＋ たいりょく ${hpBonus}<br>
@@ -1710,7 +1721,7 @@
     if (en) en.onclick = ending;
   }
   function ending() {
-    $('resultIn').innerHTML = `<h1>ぜんぶ クリア！</h1><div class="res">きょだいボスを ぜんぶ たおした！<br>ごうけい スコア</div><div class="rank">${G.score}</div>
+    $('resultIn').innerHTML = `<h1>ぜんぶ クリア！</h1><div class="res"><ruby>巨大<rt>きょだい</rt></ruby>ボスを ぜんぶ たおした！<br>ごうけい スコア</div><div class="rank">${G.score}</div>
       <div class="row"><button class="ui big" id="rTitle2">タイトルへ</button></div>`;
     $('rTitle2').onclick = toTitle;
     SFX.clear();
@@ -1742,7 +1753,7 @@
   }
   function gameOver() {
     $('resultIn').innerHTML = `<h1 style="color:#ff6a5a;text-shadow:0 4px 0 #400">ゲームオーバー</h1>
-      <div class="res">${boss ? boss.def.name + ' の たいりょく のこり ' + Math.ceil(boss.hp / boss.max * 100) + '%' : ''}</div>
+      <div class="res">${boss ? (boss.def.nameHtml || boss.def.name) + ' の たいりょく のこり ' + Math.ceil(boss.hp / boss.max * 100) + '%' : ''}</div>
       <div class="row"><button class="ui big" id="goAgain">もういちど</button></div>
       <div class="row"><button class="ui gray" id="goTitle">タイトルへ</button></div>`;
     G.mode = 'result';
@@ -1790,6 +1801,11 @@
     location.reload();
   };
   $('bSound').onclick = () => { G.sound = !G.sound; $('bSound').textContent = 'おと：' + (G.sound ? 'あり' : 'なし'); if (G.sound) SFX.ok(); };
+  $('bBgm').textContent = 'BGM：' + (G.bgm ? 'あり' : 'なし');
+  $('bBgm').onclick = () => {
+    G.bgm = !G.bgm; $('bBgm').textContent = 'BGM：' + (G.bgm ? 'あり' : 'なし');
+    try { localStorage.setItem('dekai_bgm', G.bgm ? '1' : '0'); } catch (_) { /* なし */ }
+  };
 
   // ================= HUD =================
   const fmtTime = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -1846,6 +1862,7 @@
   }
   function loop(now) {
     requestAnimationFrame(loop);
+    try { BGM.sync(G.mode); } catch (_) { /* なし */ }
     try { frame(now); } catch (e) {
       // 1回の まちがいで 止まらないように。画面にも 出す
       if (errCount++ < 3) { console.error(e); showErr((e && e.message) || String(e)); }
@@ -1921,7 +1938,7 @@
   };
 
   // テスト用
-  window.__G = { G, P, hero, renderer, camera, scene, get boss() { return boss; }, get gim() { return gim; }, startStage, startAttack, inp, hurtPlayer, hitBoss, doContinue };
+  window.__G = { BGM, G, P, hero, renderer, camera, scene, get boss() { return boss; }, get gim() { return gim; }, startStage, startAttack, inp, hurtPlayer, hitBoss, doContinue };
 
   resize();
   stickHome();

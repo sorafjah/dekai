@@ -1,4 +1,4 @@
-/* デカい敵をたおせ！ ステージ：こうじょう（キャタピラロボ） */
+/* デカい敵をたおせ！ ステージ：こうじょう（巨大メカ） */
 (() => {
   'use strict';
   const { T, V3, clamp, lerp, rnd, G, P, SFX, tone, noise, sweep, ring, burst, flash, shockRing, banner, popup, M, getTex, GLOW, ARENA_R,
@@ -139,7 +139,7 @@
     };
   },
   boss: {
-    name: 'キャタピラロボ', appear: 'きょだいメカ', hp: 1400, radius: 4.6, height: 10, theme: 'factory', par: 120, armor: 0.85,
+    name: '巨大メカ', nameHtml: '<ruby>巨大<rt>きょだい</rt></ruby>メカ', appear: '<ruby>巨大<rt>きょだい</rt></ruby>メカ', hp: 1400, radius: 4.6, height: 10, theme: 'factory', par: 120, armor: 0.85,
     build(b) {
       b.model = Models.tankBot(); b.S = 3.1;
       b.model.scale.setScalar(b.S);

@@ -1,4 +1,4 @@
-/* デカい敵をたおせ！ ステージ：こおりの たにま（こおりのドラゴン） */
+/* デカい敵をたおせ！ ステージ：氷の谷間（氷のドラゴン） */
 (() => {
   'use strict';
   const { T, V3, clamp, lerp, rnd, G, P, SFX, tone, noise, sweep, ring, burst, flash, shockRing, banner, popup, M, getTex, GLOW, ARENA_R,
@@ -134,7 +134,7 @@
           if (b && !b.dead && (b.alt || 0) < 3 && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < b.def.radius + p.r) shatter(p);
         });
         if (G.mode !== 'play') return;
-        if (!toldP && G.time > 2) { toldP = true; banner('こおりの はしらの うしろなら<small>ブレスを ふせげる！</small>', 2.4); }
+        if (!toldP && G.time > 2) { toldP = true; banner('<ruby>氷<rt>こおり</rt></ruby>の<ruby>柱<rt>はしら</rt></ruby>の うしろなら<small>ブレスを ふせげる！</small>', 2.4); }
         // ふぶき
         if (blizHold > 0) { blizHold -= dt; blizK = Math.min(1, blizK + dt / 1.5); }
         else {
@@ -147,7 +147,7 @@
     };
   },
   boss: {
-    name: 'こおりのドラゴン', hp: 1600, radius: 3.8, height: 7, theme: 'ice', par: 140,
+    name: '氷のドラゴン', nameHtml: '<ruby>氷<rt>こおり</rt></ruby>のドラゴン', hp: 1600, radius: 3.8, height: 7, theme: 'ice', par: 140,
     build(b) {
       b.model = Models.iceDragon(); b.S = 1.6;
       b.model.scale.setScalar(b.S);
@@ -238,7 +238,7 @@
         wind(b, a, k) { b.bite = k; },
         onAct(b, a) { b.pos.addScaledVector(fwd(b), 2.5); if (inShape(a.shape, P.pos)) hurtPlayer(15, b.pos); SFX.slash(); },
         rec(b, a, k) { b.bite = 1 - k; } },
-      { name: 'こおりのブレス', range: [7, 22], w: 3, tw: 0.9, ta: 1.5, tr: 0.7,
+      { name: 'こおりのブレス', label: '<ruby>氷<rt>こおり</rt></ruby>のブレス', range: [7, 22], w: 3, tw: 0.9, ta: 1.5, tr: 0.7,
         start(b, a) { a.shape = { type: 'sector', c: b.pos.clone(), ang: b.yaw, half: 0.3, r: 20, h: 6 }; a.tick = 0; },
         onAct(b) { b.model.userData.act('breath'); noise(1.4, 0.2, 2000, 9000); },
         act(b, a, k, dt) {

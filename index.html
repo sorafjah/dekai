@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>デカい敵をたおせ！</title>
-<meta name="claude:search" content="「デカい敵をたおせ！」は、ローラースケートの戦士を操作して、巨大なザリガニ、キャタピラロボ、氷のドラゴンと戦う3Dアクションゲームの試作。左のスティックで移動、ジャンプとアタックのボタンで戦い、ソード・バズーカ・かぶとわりで弱点をねらう。ボス戦アクション、iPad向けのタッチ操作ゲーム。">
+<meta name="claude:search" content="「デカい敵をたおせ！」は、ローラースケートの戦士を操作して、巨大なザリガニ、巨大メカ、氷のドラゴンと戦う3Dアクションゲームの試作。左のスティックで移動、ジャンプとアタックのボタンで戦い、ソード・バズーカ・かぶとわりで弱点をねらう。ボス戦アクション、iPad向けのタッチ操作ゲーム。">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/biz-udpgothic@5.0.12/700.css">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -81,6 +81,12 @@
     .row { margin: 5px 0; } .sub { margin-bottom: 4px; }
     .howto { font-size: 12px; } .res { font-size: 15px; line-height: 1.5; }
     .rank { font-size: 46px; } #contNum { font-size: 60px; }
+    h1 br { display: none; } h1 { margin-bottom: 0; }
+    #title .ui.big { min-height: 42px; min-width: 160px; font-size: 18px; padding: 2px 12px; }
+    .row.stages .ui { min-height: 50px; font-size: 15px; padding: 3px 2px; }
+    .row.stages .ui small { font-size: 11px; }
+    .row.opts .ui { min-height: 38px; font-size: 14px; }
+    .panel .howto { margin-top: 6px; }
   }
   /* 画面 */
   .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 14, 24, .72); z-index: 10; padding: 16px; }
@@ -97,6 +103,13 @@
   .ui:active { transform: scale(.95); }
   .stagebtn { display: flex; flex-direction: column; align-items: center; min-width: 140px; }
   .stagebtn small { font-size: 13px; opacity: .9; }
+  /* ステージの 4つは いつも 横ならび */
+  .row.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .row.stages .ui { min-width: 0; padding: 6px 4px; font-size: clamp(14px, 2.3vw, 20px); line-height: 1.25; justify-content: center; }
+  .row.stages .ui small { font-size: clamp(11px, 1.7vw, 13px); }
+  .row.stages ruby { ruby-position: over; } .row.stages rt { font-size: .5em; line-height: 1; }
+  .row.opts { flex-wrap: nowrap; gap: 6px; }
+  .row.opts .ui { flex: 1 1 0; min-width: 0; padding: 6px 3px; font-size: clamp(12px, 2vw, 18px); white-space: nowrap; }
   .howto { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; text-align: left; font-size: 15px; margin: 12px auto 0; max-width: 560px; background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px 14px; }
   .howto b { color: #ffd35c; white-space: nowrap; }
   .res { font-size: 22px; line-height: 1.8; }
@@ -137,16 +150,17 @@
   <div class="panel">
     <h1>デカい<ruby>敵<rt>てき</rt></ruby>を<br>たおせ！</h1>
     <div class="row"><button class="ui big" id="bStart">スタート</button></div>
-    <div class="row">
+    <div class="row stages">
       <button class="ui stagebtn" data-stage="0">れんしゅう<small>そうさを おぼえる</small></button>
       <button class="ui stagebtn" data-stage="1">1. ザリガニ<small>ぬま</small></button>
-      <button class="ui stagebtn" data-stage="2">2. キャタピラロボ<small>こうじょう</small></button>
-      <button class="ui stagebtn" data-stage="3">3. こおりのドラゴン<small>こおりの たにま</small></button>
+      <button class="ui stagebtn" data-stage="2">2. <ruby>巨大<rt>きょだい</rt></ruby>メカ<small>こうじょう</small></button>
+      <button class="ui stagebtn" data-stage="3">3. <ruby>氷<rt>こおり</rt></ruby>のドラゴン<small><ruby>氷<rt>こおり</rt></ruby>の<ruby>谷間<rt>たにま</rt></ruby></small></button>
     </div>
-    <div class="row">
+    <div class="row opts">
       <button class="ui" id="dEasy">やさしい</button>
       <button class="ui sel" id="dNormal">ふつう</button>
       <button class="ui gray" id="bSound">おと：あり</button>
+      <button class="ui gray" id="bBgm">BGM：あり</button>
       <button class="ui gray" id="bQual">がしつ：きれい</button>
     </div>
     <div class="howto">
@@ -184,8 +198,9 @@
 <div id="loading">よみこみちゅう…</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script>window.DK_VER = 8;</script>
-<script src="models/skater-hero.js?v=8"></script>
-<script src="core.js?v=8"></script>
+<script>window.DK_VER = 9;</script>
+<script src="models/skater-hero.js?v=9"></script>
+<script src="bgm.js?v=9"></script>
+<script src="core.js?v=9"></script>
 </body>
 </html>
